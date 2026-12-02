@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>論文翻譯整理工具</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/icon-48.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#2f5d8a">
+<script>
+// 介面配色：淺色／深色＋主要色彩，在畫面出現前先套用，避免閃一下
+const TINTS = {blue:['經典藍',255,.11], violet:['薰衣草紫',295,.14], pink:['櫻花粉',355,.14], coral:['珊瑚橘',35,.15],
+  amber:['奶茶棕',62,.1], mint:['薄荷綠',170,.11], teal:['湖水青',215,.11], graphite:['石墨灰',260,.025]};
+const DARKQ = matchMedia('(prefers-color-scheme: dark)');
+function themePref(){
+  let m = null, t = null;
+  try {
+    m = localStorage.getItem('mode'); t = localStorage.getItem('tint');
+    const old = localStorage.getItem('theme');   // 舊版的 6 種配色，換成對應的深淺＋色彩
+    const mp = {light:['light','blue'], dark:['dark','blue'], mint:['light','mint'], sakura:['light','pink'], latte:['light','amber'], neon:['dark','violet']}[old];
+    if (!m && mp) { [m, t] = mp; localStorage.setItem('mode', m); localStorage.setItem('tint', t); }
+    if (old) localStorage.removeItem('theme');
+  } catch(e) {}
+  return {mode: ['light','dark','auto'].includes(m) ? m : 'auto', tint: TINTS[t] ? t : 'blue'};
+}
+function applyTheme(){
+  const p = themePref(), r = document.documentElement, [, h, c] = TINTS[p.tint];
+  r.dataset.mode = p.mode === 'auto' ? (DARKQ.matches ? 'dark' : 'light') : p.mode;
+  r.style.setProperty('--h', h); r.style.setProperty('--c', c);
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = r.dataset.mode === 'dark' ? `oklch(20% .03 ${h})` : `oklch(96% .02 ${h})`;
+}
+applyTheme();
+DARKQ.addEventListener('change', applyTheme);
+</script>
+<style>
+:root{
+  /* 介面配色（只影響介面，不影響 PDF）：使用者只選「淺色／深色」和「主要色彩」（--h 色相、--c 彩度），
+     其餘深淺、透明度都由下面的規則算出來 */
+  --h:255;--c:.11;
+  --bg:oklch(96.5% .018 var(--h));
+  --panel:oklch(100% 0 0 / .62);--panel-solid:oklch(99% .008 var(--h) / .88);
+  --bar:oklch(98.5% .012 var(--h) / .62);--side:oklch(99% .01 var(--h) / .32);
+  --sunken:oklch(55% .04 var(--h) / .075);--hover:oklch(55% .05 var(--h) / .12);
+  --ink:oklch(23% .025 var(--h));--ink-2:oklch(38% .025 var(--h));--muted:oklch(52% .025 var(--h));
+  --line:oklch(45% .04 var(--h) / .14);--line-2:oklch(45% .04 var(--h) / .25);
+  --accent:oklch(52% var(--c) var(--h));--accent-ink:#fff;
+  --accent-soft:oklch(62% var(--c) var(--h) / .14);--accent-line:oklch(60% var(--c) var(--h) / .42);
+  --blob1:oklch(83% calc(var(--c) + .03) var(--h) / .55);
+  --blob2:oklch(86% calc(var(--c) + .01) calc(var(--h) + 55) / .45);
+  --blob3:oklch(88% var(--c) calc(var(--h) - 45) / .42);
+  --ok:#2e7d32;--ok-soft:rgba(46,125,50,.12);--warn:#9a5b00;--warn-soft:rgba(214,140,20,.16);--danger:#b3261e;--danger-soft:rgba(179,38,30,.1);
+  --shadow:0 1px 2px rgba(20,20,40,.04),0 6px 20px oklch(40% .05 var(--h) / .07);
+  --shadow-lg:0 24px 64px oklch(25% .05 var(--h) / .28);
+  --glass:blur(18px) saturate(1.5);
+  --r:12px;--r-sm:8px;
+  --sans:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+  --serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --read:15.5px;
+  color-scheme:light;
+}
+:root[data-mode=dark]{
+  --bg:oklch(17% .025 var(--h));
+  --panel:oklch(27% .03 var(--h) / .55);--panel-solid:oklch(23% .03 var(--h) / .9);
+  --bar:oklch(20% .028 var(--h) / .62);--side:oklch(19% .025 var(--h) / .35);
+  --sunken:oklch(85% .03 var(--h) / .065);--hover:oklch(85% .04 var(--h) / .1);
+  --ink:oklch(94% .01 var(--h));--ink-2:oklch(83% .015 var(--h));--muted:oklch(68% .02 var(--h));
+  --line:oklch(85% .04 var(--h) / .1);--line-2:oklch(85% .04 var(--h) / .18);
+  --accent:oklch(77% calc(var(--c) * .9) var(--h));--accent-ink:oklch(20% .05 var(--h));
+  --accent-soft:oklch(70% var(--c) var(--h) / .17);--accent-line:oklch(70% var(--c) var(--h) / .45);
+  --blob1:oklch(45% calc(var(--c) + .04) var(--h) / .5);
+  --blob2:oklch(40% calc(var(--c) + .03) calc(var(--h) + 55) / .42);
+  --blob3:oklch(36% calc(var(--c) + .02) calc(var(--h) - 45) / .4);
+  --ok:#7cc583;--ok-soft:rgba(124,197,131,.14);--warn:#e0a54a;--warn-soft:rgba(224,165,74,.15);--danger:#f08b84;--danger-soft:rgba(240,139,132,.14);
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.18);--shadow-lg:0 24px 64px rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+/* 配色選單 */
+.tm-seg{display:flex;background:var(--sunken);border-radius:var(--r-sm);padding:3px;gap:2px;margin:4px 6px 6px}
+.tm-seg button{flex:1;border:none;background:transparent;padding:5px 10px;font-size:13px;color:var(--muted);border-radius:6px;justify-content:center}
+.tm-seg button.on{background:var(--panel-solid);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+.tm-sw{display:grid;grid-template-columns:repeat(4,30px);gap:10px;padding:6px 10px 4px}
+.tsw{width:30px;height:30px;border-radius:50%;padding:0;border:none;background:linear-gradient(135deg,oklch(72% calc(var(--tc) + .03) var(--th)),oklch(55% calc(var(--tc) + .02) calc(var(--th) + 40)))!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.tsw.on{outline:2px solid var(--ink);outline-offset:2px}
+.tm-name{font-size:12.5px;color:var(--ink-2);padding:2px 10px 6px}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:var(--sans);background:radial-gradient(65vw 70vh at 0% 0%,var(--blob1),transparent 70%),radial-gradient(55vw 60vh at 100% 10%,var(--blob2),transparent 70%),radial-gradient(75vw 65vh at 60% 105%,var(--blob3),transparent 70%),var(--bg);background-attachment:fixed;color:var(--ink);font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}
+.ic{flex:none;vertical-align:-3px}
+.hide{display:none!important}
+.muted{color:var(--muted)}
+.err{color:var(--danger)}
+.sp{flex:1}
+
+/* ---------- controls */
+button,.btn{font:inherit;font-size:14px;border:1px solid var(--line-2);background:var(--panel);color:var(--ink);padding:7px 13px;border-radius:var(--r-sm);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;line-height:1.4;white-space:nowrap;transition:background .12s,border-color .12s,color .12s}
+button:hover,.btn:hover{background:var(--hover)}
+button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.primary{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--accent-ink)!important;font-weight:600}
+.primary:hover{filter:brightness(1.08)}
+.ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.danger{color:var(--danger)}
+.icon-btn{padding:7px;border-color:transparent;background:transparent;color:var(--ink-2)}
+.btn-lg{padding:10px 20px;font-size:15px}
+input[type=text],input[type=search],input[type=password],select,textarea{font:inherit;font-size:14px;width:100%;padding:8px 11px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--panel);color:var(--ink)}
+textarea{resize:vertical;line-height:1.6}
+label.field{display:block;font-size:13px;font-weight:600;color:var(--ink-2);margin:16px 0 6px}
+.seg{display:inline-flex;background:var(--sunken);border-radius:var(--r-sm);padding:3px;gap:2px}
+.seg button{border:none;background:transparent;padding:4px 11px;font-size:13px;color:var(--muted);border-radius:6px}
+.seg button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow);font-weight:600}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.card{backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px 24px;margin-bottom:16px;box-shadow:var(--shadow)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--sunken);color:var(--ink-2);font-weight:500}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}.badge.err{background:var(--danger-soft);color:var(--danger)}
+.badge.run{background:var(--accent-soft);color:var(--accent)}.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
+.dot.ok{background:var(--ok)}.dot.err{background:var(--danger)}.dot.warn{background:var(--warn)}
+.dot.run{background:var(--accent);animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 50%,transparent)}100%{box-shadow:0 0 0 7px transparent}}
+
+/* ---------- shell */
+.top{display:flex;align-items:center;gap:10px;height:58px;padding:0 20px;background:var(--bar);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700;font-size:15px}
+.brand b{font-size:15.5px;display:block;line-height:1.2}
+.brand small{font-size:11.5px;color:var(--muted)}
+.pill{border-radius:99px;font-size:13px;padding:5px 12px;color:var(--ink-2)}
+.layout{display:grid;grid-template-columns:288px 1fr;height:calc(100vh - 58px);transition:grid-template-columns .2s ease}
+.brand{cursor:pointer;border-radius:10px;padding:4px 8px 4px 4px;margin-left:-4px}
+.brand:hover{background:var(--hover)}
+/* 論文清單收合：只留一條窄欄，顯示文件圖示和篇數 */
+.side-title-row .side-ic{color:var(--accent);display:inline-flex}
+.side-head .row{flex-wrap:nowrap;gap:6px}
+.side-head .seg button{padding:4px 8px}
+.side-foot{display:flex;align-items:center;gap:6px}
+.side-foot #sideFoot{flex:1}
+.side-foot .icon-btn{padding:4px;color:var(--muted)}
+.side-foot .icon-btn:hover{color:var(--accent);background:var(--accent-soft)}
+.rail{display:none}
+body.side-mini .layout{grid-template-columns:56px 1fr}
+body.side-mini aside > :not(.rail){display:none}
+body.side-mini .rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 0}
+.rail .icon-btn{padding:9px;color:var(--accent);border-radius:12px;position:relative}
+.rail .icon-btn:hover{background:var(--accent-soft)}
+.rail .icon-btn .dot{position:absolute;top:6px;right:6px;width:7px;height:7px}
+.rail-n{font-size:11.5px;color:var(--muted);font-weight:600}
+aside{border-right:1px solid var(--line);background:var(--side);backdrop-filter:var(--glass);display:flex;flex-direction:column;min-height:0}
+.side-head{padding:16px 16px 10px;display:flex;flex-direction:column;gap:10px}
+.side-head .row{justify-content:space-between}
+.side-title{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+.search{position:relative}
+.search .ic{position:absolute;left:10px;top:10px;color:var(--muted)}
+.search input{padding-left:32px}
+.hist{list-style:none;margin:0;padding:4px 10px 16px;overflow:auto;flex:1}
+.hist li{padding:9px 10px;border-radius:var(--r-sm);cursor:pointer;margin-bottom:2px;display:flex;gap:10px;align-items:flex-start;border:1px solid transparent}
+.hist li:hover{background:var(--hover)}
+.hist li.on{background:var(--panel);border-color:var(--line);box-shadow:var(--shadow)}
+.hist li .dot{margin-top:8px}
+.hist .t{font-size:13.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.hist .d{font-size:12px;color:var(--muted);margin-top:2px}
+.hist .empty{color:var(--muted);font-size:13px;cursor:default;justify-content:center;padding:24px 0}
+.hist .empty:hover{background:none}
+.side-foot{border-top:1px solid var(--line);padding:10px 16px;font-size:12px;color:var(--muted)}
+/* 資料夾與日期分組 */
+.side-title-row{display:flex;align-items:center;gap:4px}
+.side-title-row .icon-btn{padding:4px;color:var(--muted)}
+.side-title-row .icon-btn:hover{color:var(--accent);background:var(--accent-soft)}
+.hist li.grp{align-items:center;gap:6px;padding:6px 6px 6px 4px;font-size:13.5px;font-weight:600;color:var(--ink-2);margin-top:2px}
+.hist li.grp .chev{color:var(--muted);transition:transform .15s;flex:none}
+.hist li.grp.closed .chev{transform:rotate(-90deg)}
+.hist li.grp .fic{color:var(--accent);flex:none}
+.hist li.grp .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist li.grp .cnt{font-size:11.5px;font-weight:500;color:var(--muted);background:var(--sunken);border-radius:99px;padding:0 7px}
+.hist li.grp .more{padding:2px;border:none;background:transparent;color:var(--muted);opacity:0}
+.hist li.grp:hover .more,.hist li.grp .more:focus-visible{opacity:1}
+.hist li.grp .more:hover{color:var(--ink);background:var(--hover)}
+.hist li.drop-on{background:var(--accent-soft)!important;outline:2px dashed var(--accent);outline-offset:-2px}
+.hist li.sec{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.04em;padding:14px 8px 4px;cursor:default;border-top:1px solid var(--line);margin-top:8px;border-radius:0}
+.hist li.sec:hover{background:none}
+.hist li.sec.drop-on{border-radius:var(--r-sm)}
+.hist li.day{font-size:12px;font-weight:600;color:var(--muted);padding:10px 10px 3px;cursor:default}
+.hist li.day:hover{background:none}
+.hist li.day:first-child{padding-top:2px}
+.hist li.paper.in{margin-left:16px}
+.hist li.paper{user-select:none;-webkit-user-select:none}
+.hist li.paper.sel{background:var(--accent-soft);border-color:var(--accent)}
+.hist li.paper.sel.on{box-shadow:var(--shadow)}
+.hist li.paper.dragging{opacity:.4}
+.hist li.drop-zone{background:var(--accent-soft)}
+.selbar{display:flex;align-items:center;gap:6px;margin:0 10px 6px;padding:6px 6px 6px 12px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:600}
+.selbar .n{flex:1;min-width:0}
+.selbar button{font-size:12.5px;padding:3px 9px}
+.selbar .icon-btn{padding:3px;color:var(--accent);background:transparent;border-color:transparent}
+.drag-ghost{position:fixed;top:-100px;left:-100px;padding:6px 12px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none}
+.side-hint{font-size:11.5px;color:var(--muted);padding:0 16px 6px}
+.hist li.fempty{margin-left:16px;font-size:12.5px;color:var(--muted);cursor:default;padding:4px 10px 8px}
+.hist li.fempty:hover{background:none}
+.pop{position:fixed;min-width:170px;background:var(--panel-solid);backdrop-filter:var(--glass);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-lg);padding:6px;z-index:50;display:none}
+.pop.on{display:block}
+.pop a{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:var(--r-sm);color:var(--ink);text-decoration:none;font-size:14px;cursor:pointer}
+.pop a:hover{background:var(--hover)}
+.pop a.danger{color:var(--danger)}
+.pop hr{border:none;border-top:1px solid var(--line);margin:4px 0}
+.pop label{display:flex;gap:8px;align-items:center;padding:7px 10px;font-size:13px;color:var(--ink-2);cursor:pointer}
+.pop .ck{width:16px;color:var(--accent);flex:none}
+.pop .hd{font-size:12px;color:var(--muted);padding:6px 10px 2px}
+.folder-btn{font-size:12.5px;padding:2px 9px;border-radius:99px;margin-left:6px;color:var(--ink-2);background:var(--sunken);border-color:transparent;max-width:240px}
+.folder-btn span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{overflow:auto;min-height:0}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 36px 64px}
+.scrim{display:none}
+
+/* ---------- new */
+.page-h{margin:0 0 4px;font-size:24px;letter-spacing:-.01em}
+.page-sub{color:var(--muted);margin:0 0 20px}
+.banner{display:flex;gap:12px;align-items:flex-start;background:var(--warn-soft);color:var(--warn);border-radius:var(--r);padding:12px 16px;margin-bottom:16px;font-size:14px}
+.banner b{color:inherit}
+.drop{border:1.5px dashed var(--line-2);border-radius:var(--r);padding:30px 20px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s;background:var(--sunken)}
+.drop.over,.drop:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.drop .big{width:44px;height:44px;border-radius:50%;background:var(--panel);display:grid;place-items:center;margin:0 auto 10px;color:var(--accent);box-shadow:var(--shadow)}
+.drop b{color:var(--ink);font-size:15px}
+.flist{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:6px}
+.flist li{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 12px;border:1px solid var(--line);border-radius:var(--r-sm);font-size:14px;background:var(--panel)}
+.flist .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flist .s{color:var(--muted);font-size:12.5px}
+.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px;margin:18px 0 10px}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--line)}
+.url-hint{font-size:12.5px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between;gap:8px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:22px 0 18px}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border:1px solid var(--line);border-radius:var(--r);cursor:pointer;transition:.12s;background:var(--panel)}
+.opt:hover{border-color:var(--line-2)}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt .box{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line-2);display:grid;place-items:center;flex:none;margin-top:1px;color:transparent;transition:.12s}
+.opt:has(input:checked){border-color:var(--accent-line);background:var(--accent-soft)}
+.opt:has(input:checked) .box{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.opt:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.opt:has(input:disabled){opacity:.45;cursor:not-allowed}
+.opt b{font-size:14.5px;display:block;line-height:1.4}
+.opt small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.submit-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px}
+.submit-row select{width:auto;min-width:240px}
+.notice{border-radius:var(--r-sm);padding:11px 14px;margin-top:14px;font-size:14px;background:var(--accent-soft);color:var(--accent)}
+.notice.err{background:var(--danger-soft);color:var(--danger)}
+.tips{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tip{background:transparent;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;font-size:13.5px;color:var(--ink-2)}
+.tip b{display:block;color:var(--ink);margin-bottom:2px;font-size:14px}
+
+/* ---------- job */
+.job-h{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+.job-h h1{font-size:23px;line-height:1.35;margin:6px 0 4px;letter-spacing:-.01em;word-break:break-word}
+.job-sub{color:var(--ink-2);font-size:14.5px;margin:0 0 10px}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.btn-group{display:inline-flex}
+.btn-group .btn{border-radius:0;margin-left:-1px}
+.btn-group .btn:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm);margin-left:0}
+.btn-group .btn:last-child{border-radius:0 var(--r-sm) var(--r-sm) 0}
+.dd{position:relative}
+.dd-m{display:none;position:absolute;right:0;top:calc(100% + 6px);min-width:270px;background:var(--panel-solid);backdrop-filter:var(--glass);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-lg);padding:6px;z-index:25}
+.dd.open .dd-m{display:block}
+.dd-m a{display:block;padding:8px 12px;border-radius:var(--r-sm);color:var(--ink);text-decoration:none;font-size:14px}
+.dd-m a:hover{background:var(--hover)}
+.dd-m a small{display:block;color:var(--muted);font-size:12.5px}
+.dd-m a:first-child{border-bottom:1px solid var(--line);border-radius:var(--r-sm) var(--r-sm) 0 0;margin-bottom:4px;padding-bottom:10px}
+.progress-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.progress-top b{font-size:15.5px}
+.pct{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px}
+.bar{height:6px;background:var(--sunken);border-radius:99px;overflow:hidden;margin:12px 0 16px}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .6s ease;border-radius:99px}
+.steps{display:flex;gap:6px 18px;flex-wrap:wrap;list-style:none;padding:0;margin:0 0 14px;font-size:13px;color:var(--muted)}
+.steps li{display:flex;align-items:center;gap:6px}
+.steps .mk{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line-2);display:grid;place-items:center}
+.steps li.done{color:var(--ink-2)}.steps li.done .mk{background:var(--ok);border-color:var(--ok);color:#fff}
+.steps li.now{color:var(--accent);font-weight:600}.steps li.now .mk{border-color:var(--accent);border-width:2px}
+.err-card{border-color:color-mix(in srgb,var(--danger) 35%,var(--line));background:var(--danger-soft)}
+.err-card .msg{color:var(--danger);margin:0 0 12px;white-space:pre-wrap}
+
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:20px 0 22px;position:sticky;top:0;background:var(--bar);backdrop-filter:var(--glass);border-radius:var(--r-sm) var(--r-sm) 0 0;z-index:10;overflow-x:auto}
+.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:11px 14px;color:var(--muted);font-size:14.5px}
+.tabs button:hover{color:var(--ink);background:none}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.tabs .n{font-size:12px;background:var(--sunken);border-radius:99px;padding:0 7px;color:var(--muted);font-weight:500}
+
+/* summary */
+.lead{font-size:18px;line-height:1.7;font-weight:500;border-left:3px solid var(--accent);padding:4px 0 4px 18px;margin:0 0 22px;color:var(--ink)}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.sgrid .card{margin:0}
+.sec-h{font-size:12.5px;font-weight:700;letter-spacing:.05em;color:var(--accent);margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.card p{margin:0}
+.card ul,.card ol{margin:0;padding-left:20px}
+.card li+li{margin-top:6px}
+.findings{counter-reset:f;list-style:none;padding:0!important}
+.findings li{counter-increment:f;position:relative;padding-left:34px}
+.findings li::before{content:counter(f);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:700;display:grid;place-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:3px 11px;font-size:13px}
+.full{grid-column:1/-1}
+table.g{border-collapse:collapse;width:100%;font-size:14px}
+table.g th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-2)}
+table.g td{border-bottom:1px solid var(--line);padding:9px 10px;vertical-align:top}
+table.g tr:last-child td{border-bottom:none}
+table.g td:first-child{font-family:var(--serif);white-space:nowrap}
+table.g td:nth-child(2){font-weight:600;white-space:nowrap}
+table.g td:last-child{color:var(--ink-2)}
+mark{background:color-mix(in srgb,var(--warn) 25%,transparent);color:inherit;border-radius:2px}
+
+
+/* reader */
+.rbar{position:sticky;top:46px;z-index:9;background:var(--bar);backdrop-filter:var(--glass);display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0 12px;margin-top:-10px}
+.rbar select{width:auto}
+.reader{font-size:var(--read)}
+.pg{display:flex;align-items:center;gap:10px;margin:28px 0 6px;font-size:12px;color:var(--muted);letter-spacing:.05em;scroll-margin-top:110px}
+.pg::after{content:"";flex:1;height:1px;background:var(--line)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:10px 12px;margin:0 -12px;border-radius:var(--r-sm)}
+.pair:hover{background:var(--panel)}
+.pair .en{color:var(--ink-2);font-family:var(--serif);font-size:.95em;line-height:1.7}
+.pair .zh{line-height:1.85}
+.pair.heading{padding-top:18px}
+.pair.heading .en,.pair.heading .zh{font-weight:700;font-size:1.08em;color:var(--ink)}
+.pair.caption .zh,.pair.caption .en,.pair.skip .en,.pair.skip .zh{font-size:.87em;color:var(--muted)}
+.pair.solo{grid-template-columns:1fr}
+.pair.solo .zh{display:none}
+.pair.solo .en{color:var(--muted)}
+.reader.mode-zh .pair:not(.solo){grid-template-columns:1fr}
+.reader.mode-zh .pair:not(.solo) .en{display:none}
+.reader.mode-en .pair{grid-template-columns:1fr}
+.reader.mode-en .pair .zh{display:none}
+.reader.mode-zh,.reader.mode-en{max-width:760px}
+.pair .zh{letter-spacing:var(--zh-track,-.02em);line-height:var(--zh-lh,1.75)}
+/* 逐段重翻 */
+.pair{position:relative;padding-right:38px!important}
+.pair .rt{position:absolute;top:6px;right:4px;opacity:0;padding:4px;border-color:transparent;background:transparent;color:var(--muted);transition:opacity .12s}
+.pair:hover .rt,.pair .rt:focus-visible{opacity:1}
+.pair .rt:hover{color:var(--accent);background:var(--accent-soft)}
+.pair.busy{background:var(--accent-soft)}
+.pair.busy .zh{opacity:.45}
+.pair.fresh{animation:fresh 2.4s ease}
+@keyframes fresh{0%{background:color-mix(in srgb,var(--ok) 22%,transparent)}100%{background:transparent}}
+.pair.missing .zh::before{content:"（這段沒有翻到，可以按右邊的 ↻ 重翻）";color:var(--warn);font-size:.85em}
+/* 對照閱讀裡的表格：用文字排回表格，每一格上面原文、下面譯文 */
+.tblwrap{overflow-x:auto;margin:6px 0 16px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--panel)}
+table.rtbl{border-collapse:collapse;width:100%;font-size:.88em;line-height:1.55}
+.rtbl td{border:1px solid var(--line);padding:7px 10px;vertical-align:top;min-width:64px}
+.rtbl tr:first-child td{border-top:none}.rtbl tr:last-child td{border-bottom:none}
+.rtbl td:first-child{border-left:none}.rtbl td:last-child{border-right:none}
+.rtbl td.b{font-weight:700;background:var(--sunken)}
+.cx{position:relative;padding-right:20px}
+.cx + .cx{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.cx .c-en{font-family:var(--serif);color:var(--ink-2);font-size:.93em}
+.cx .c-zh{margin-top:2px;color:var(--ink);letter-spacing:var(--zh-track,-.02em)}
+.cx .rt{position:absolute;top:-3px;right:-6px;opacity:0;padding:3px;border-color:transparent;background:transparent;color:var(--muted)}
+.cx:hover .rt,.cx .rt:focus-visible{opacity:1}
+.cx .rt:hover{color:var(--accent);background:var(--accent-soft)}
+.cx.missing .c-en::after{content:"（沒翻到）";color:var(--warn);font-family:var(--sans);font-size:.85em}
+.cx.busy{opacity:.45}.cx.fresh{animation:fresh 2.4s ease}
+.reader.mode-zh .cx:not(.nozh):not(.missing) .c-en{display:none}
+.reader.mode-en .cx .c-zh{display:none}
+/* 論文裡的圖片 */
+.fig{margin:10px 0 18px;text-align:center}
+.fig img{max-width:100%;max-height:560px;border-radius:var(--r-sm);background:#fff;border:1px solid var(--line);cursor:zoom-in}
+.fig figcaption{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.gal .card{padding:12px;margin:0;display:flex;flex-direction:column;gap:8px}
+.gal img{width:100%;height:180px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line);display:block}
+.gal p{font-size:12.5px;color:var(--ink-2);margin:0;flex:1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.gal .row{gap:6px}.gal .row .btn,.gal .row button{font-size:13px;padding:5px 10px}
+.rt-src{max-height:150px;overflow:auto;background:var(--sunken);border-radius:var(--r-sm);padding:8px 12px;font-family:var(--serif);font-size:13.5px;color:var(--ink-2);margin:12px 0 0}
+.rt-old{max-height:120px;overflow:auto;border-left:3px solid var(--line-2);padding:4px 12px;font-size:14px;color:var(--ink-2);margin:8px 0 0}
+.chipbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chipbtns button{font-size:12.5px;padding:3px 10px;border-radius:99px}
+.dot.stop{background:var(--danger)}
+.badge.stop{background:var(--danger-soft);color:var(--danger)}
+.hist .mini{height:3px;background:var(--line);border-radius:9px;margin-top:5px;overflow:hidden}
+.hist .mini i{display:block;height:100%;background:var(--accent);transition:width .6s}
+.warn-card{border-color:color-mix(in srgb,var(--warn) 35%,var(--line));background:var(--warn-soft)}
+.warn-card .msg{color:var(--warn)}
+.stop-card .msg{color:var(--danger)}
+.warn-card .msg,.stop-card .msg{margin:0 0 12px;white-space:pre-wrap}
+.stop-card{border-color:color-mix(in srgb,var(--danger) 30%,var(--line));background:var(--danger-soft)}
+
+/* pdf */
+.pdfbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+iframe.pdf{width:100%;height:calc(100vh - 220px);min-height:520px;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+
+/* ---------- dialogs */
+dialog{border:1px solid var(--line);border-radius:18px;padding:0;width:min(540px,92vw);max-height:min(88vh,860px);overflow:hidden;box-shadow:var(--shadow-lg);background:var(--panel-solid);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);color:var(--ink)}
+dialog[open]{display:flex;flex-direction:column}
+dialog .dlg-b{overflow-y:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+.dlg-h{display:flex;align-items:center;gap:8px;padding:18px 16px 4px 24px;flex:none}
+.dlg-h h3{margin:0;font-size:18px;flex:1}
+.dlg-x{padding:6px;border-color:transparent;background:transparent;color:var(--muted);border-radius:50%}
+.dlg-x:hover{color:var(--ink)}
+.dlg-f{flex:none;border-top:1px solid var(--line)}
+dialog::backdrop{background:rgba(10,10,12,.4);backdrop-filter:blur(4px)}
+.dlg-b{padding:22px 24px 8px}
+.dlg-b h3{margin:0 0 4px;font-size:18px}
+.dlg-f{display:flex;justify-content:flex-end;gap:8px;padding:14px 24px 20px}
+.choice{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);cursor:pointer;margin-bottom:8px}
+.choice:has(input:checked){border-color:var(--accent-line);background:var(--accent-soft)}
+.choice input{margin-top:5px;accent-color:var(--accent)}
+.choice b{display:block;font-size:14.5px}
+.choice small{color:var(--muted);font-size:13px}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+.bgroup{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}
+.bgroup .choice{margin-bottom:0}
+.bhead{font-size:12.5px;font-weight:700;color:var(--ink-2);margin:10px 0 6px}
+.ssteps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ssteps li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r)}
+.ssteps li.ok{background:var(--accent-soft);border-color:var(--accent-line)}
+.ssteps b{display:block;font-size:14px}
+.ssteps small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.st-i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:700;margin-top:1px}
+.ssteps li.ok .st-i{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.st-a{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
+.st-a button{padding:4px 12px;font-size:13px}
+.tasklog{max-height:140px;overflow:auto;background:#1e1e1e;color:#ddd;font-size:11.5px;padding:8px 10px;border-radius:6px;white-space:pre-wrap;margin:8px 0 0}
+@media (max-width:560px){.bgroup{grid-template-columns:1fr}}
+#setMsg{min-height:22px;font-size:14px;margin:12px 0 0}
+.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:70;box-shadow:var(--shadow-lg)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+.only-m{display:none}
+@media (max-width:1000px){.tips{grid-template-columns:1fr}.sgrid{grid-template-columns:1fr}}
+@media (max-width:820px){
+  .only-m{display:inline-flex}.hide-m{display:none!important}
+  .layout,body.side-mini .layout{grid-template-columns:1fr}
+  body.side-mini aside > :not(.rail){display:flex}
+  body.side-mini aside > .hist{display:block}
+  body.side-mini .rail,.side-foot .mini-btn{display:none}
+  aside{position:fixed;top:58px;bottom:0;left:0;width:300px;z-index:40;transform:translateX(-100%);transition:transform .2s;box-shadow:var(--shadow-lg)}
+  body.side-open aside{transform:none}
+  body.side-open .scrim{display:block;position:fixed;inset:58px 0 0;background:rgba(0,0,0,.35);z-index:35}
+  .wrap{padding:20px 16px 48px}
+  .opts,.pair{grid-template-columns:1fr}.pair{gap:6px}
+  .pair .rt{opacity:1;right:0;top:0}
+  .top{padding:0 12px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="icon-btn" onclick="sideBtn()" aria-label="收合或展開論文清單" title="收合／展開論文清單"><span data-ic="sidebar"></span></button>
+  <div class="brand" onclick="showNew()" title="回到首頁（加入論文）" role="link" tabindex="0" onkeydown="if(event.key==='Enter')showNew()"><span class="logo">譯</span><div><b>論文翻譯整理</b><small id="ver"></small></div></div>
+  <span class="sp"></span>
+  <button class="btn pill hide-m" id="backendPill" onclick="openSettings()" title="翻譯方式"><i class="dot" id="backendDot"></i><span id="backendName">載入中</span></button>
+  <button class="primary" onclick="showNew()"><span data-ic="plus"></span><span class="hide-m">新論文</span></button>
+  <button class="icon-btn" onclick="themeMenu(event)" aria-label="介面配色" title="介面配色"><span data-ic="palette"></span></button>
+  <button class="icon-btn" onclick="openSettings()" aria-label="設定" title="設定"><span data-ic="sliders"></span></button>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="rail">
+      <button class="icon-btn" onclick="toggleMini(false)" title="展開論文清單" aria-label="展開論文清單"><span data-ic="docs" data-s="20"></span><i class="dot run hide" id="railRun"></i></button>
+      <span class="rail-n" id="railN"></span>
+    </div>
+    <div class="side-head">
+      <div class="row"><span class="side-title-row"><span class="side-ic"><span data-ic="docs" data-s="15"></span></span><span class="side-title">已整理的論文</span><button class="icon-btn" onclick="newFolder()" title="新增分類資料夾" aria-label="新增分類資料夾"><span data-ic="folderPlus"></span></button></span>
+        <div class="seg" role="group" aria-label="清單顯示名稱"><button id="nmFile" onclick="setZh(false)">檔名</button><button id="nmZh" onclick="setZh(true)">中文標題</button></div>
+      </div>
+      <div class="search"><span data-ic="search"></span><input type="search" id="q" placeholder="搜尋論文" oninput="renderHist()"></div>
+    </div>
+    <div class="selbar hide" id="selBar"><span class="n" id="selN"></span><button onclick="openSelMove(event)"><span data-ic="folder" data-s="13"></span>移到…</button><button class="icon-btn" onclick="clearSel()" title="取消選取（Esc）" aria-label="取消選取"><span data-ic="x" data-s="14"></span></button></div>
+    <ul class="hist" id="hist" aria-multiselectable="true"></ul>
+    <div class="side-foot"><span id="sideFoot"></span><button class="icon-btn mini-btn" onclick="toggleMini(true)" title="收合論文清單" aria-label="收合論文清單"><span data-ic="chevsL" data-s="15"></span></button></div>
+  </aside>
+  <div class="scrim" onclick="toggleSide(false)"></div>
+
+  <main id="main">
+    <div class="wrap">
+    <!-- 新增 -->
+    <section id="newView">
+      <h1 class="page-h">加入論文</h1>
+      <p class="page-sub">上傳 PDF 或貼上連結，工具會整理重點、翻譯全文、存下論文裡的圖片，並輸出保留版面的中文 PDF。</p>
+      <div class="banner hide" id="keyWarn"><span data-ic="alert"></span><div><b>開始前要先設定：</b><span id="keyWarnText"></span> <a href="#" onclick="openSettings();return false">前往設定</a></div></div>
+
+      <div class="card">
+        <div class="drop" id="drop" tabindex="0" role="button" onclick="fileIn.click()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();fileIn.click()}">
+          <div class="big"><span data-ic="upload" data-s="20"></span></div>
+          <div><b>把 PDF 拖到這裡</b></div>
+          <div style="font-size:13.5px">或點一下選擇檔案，可以一次選很多個</div>
+        </div>
+        <ul id="fileList" class="flist"></ul>
+        <input type="file" id="fileIn" accept="application/pdf" multiple hidden>
+
+        <div class="divider">或貼上論文連結</div>
+        <textarea id="url" rows="3" placeholder="一行一個，例如&#10;https://arxiv.org/abs/1706.03762&#10;https://openreview.net/forum?id=..."></textarea>
+        <div class="url-hint"><span>支援 arXiv、OpenReview，以及其他可以直接下載 PDF 的網址</span><span id="urlCount"></span></div>
+
+        <div class="opts">
+          <label class="opt" style="grid-column:1/-1"><input type="checkbox" id="o_summary" checked><span class="box"><span data-ic="check" data-s="14"></span></span><span><b>重點摘要與名詞對照表</b><small>研究問題、方法、發現、限制，一頁看完</small></span></label>
+          <label class="opt"><input type="checkbox" id="o_translate" checked><span class="box"><span data-ic="check" data-s="14"></span></span><span><b>翻譯全文（繁體中文）</b><small>在網頁上中英對照閱讀</small></span></label>
+          <label class="opt"><input type="checkbox" id="o_layout" checked><span class="box"><span data-ic="check" data-s="14"></span></span><span><b>輸出保留版面的中文 PDF</b><small id="layoutNote">把譯文放回原位置，另附左右對照版</small></span></label>
+        </div>
+
+        <div class="submit-row">
+          <label class="muted" for="model" style="font-size:14px">模型</label>
+          <select id="model"></select>
+          <label class="muted" for="folderSel" style="font-size:14px">放到</label>
+          <select id="folderSel" style="min-width:150px" onchange="folderSelChanged()"></select>
+          <span class="sp"></span>
+          <button class="primary btn-lg" id="go" onclick="start()">開始處理</button>
+        </div>
+        <div id="newMsg" class="notice hide"></div>
+      </div>
+
+      <div class="tips">
+        <div class="tip"><b>大約要多久</b>一篇 15 到 20 頁的論文約 2 到 8 分鐘，處理期間可以先去做別的事。</div>
+        <div class="tip"><b>一次很多篇</b>多篇會排隊、一篇接一篇處理，進度顯示在左側清單。若中途關掉工具，沒做完的論文下次開啟時會從頭重新處理。</div>
+        <div class="tip" id="costTip"><b>費用</b>用 Claude 訂閱不另外收費，會用掉訂閱的使用額度。</div>
+      </div>
+    </section>
+
+    <!-- 任務 -->
+    <section id="jobView" class="hide">
+      <div class="job-h">
+        <div style="min-width:0;flex:1">
+          <span id="jBadge" class="badge"></span><button class="folder-btn" id="jFolder" onclick="openMoveMenu(event)" title="移到分類資料夾"><span data-ic="folder" data-s="13"></span><span class="n" id="jFolderN">未分類</span><span data-ic="chevD" data-s="12"></span></button>
+          <h1 id="jTitle"></h1>
+          <p class="job-sub" id="jSub"></p>
+        </div>
+        <div class="row hide" id="jActions" style="margin-top:4px">
+          <div class="dd" id="dlMenu">
+            <button class="primary" onclick="toggleDd(event)" aria-haspopup="true"><span data-ic="download"></span>下載<span data-ic="chevD" data-s="14"></span></button>
+            <div class="dd-m" role="menu">
+              <a id="dlZip" role="menuitem"><b>全部打包（ZIP）</b><small>中文 PDF、對照 PDF、筆記、圖片</small></a>
+              <a id="dlPdf" role="menuitem"><b>中文版面 PDF</b></a>
+              <a id="dlSbs" role="menuitem"><b>左右對照 PDF</b></a>
+              <a id="dlMd" role="menuitem"><b>筆記 Markdown</b><small>可放進 Obsidian、Notion、Heptabase</small></a>
+              <a id="dlImg" class="hide" role="menuitem"><b>圖片（ZIP）</b><small>論文裡的 <span id="imgN"></span> 張圖片、圖表</small></a>
+              <a id="dlBatch" class="hide" role="menuitem"><b>這一批全部（<span id="batchN"></span>）</b><small>同一次加入的論文一起打包</small></a>
+            </div>
+          </div>
+          <div class="dd" id="rtMenu">
+            <button onclick="toggleDd(event,'rtMenu')" aria-haspopup="true"><span data-ic="refresh"></span>重新翻譯<span data-ic="chevD" data-s="14"></span></button>
+            <div class="dd-m" role="menu">
+              <a href="#" role="menuitem" onclick="hintBlock();return false"><b>重翻某幾段</b><small>在「對照閱讀」把滑鼠移到段落上，按右邊的 ↻</small></a>
+              <a href="#" id="rtMissing" role="menuitem" onclick="retranslateMissing();return false"><b>只重翻沒翻到的段落</b><small id="rtMissingN"></small></a>
+              <a href="#" role="menuitem" onclick="retranslate();return false"><b>整篇重新翻譯</b><small>重新分析版面再整篇翻譯，會用掉一次完整額度</small></a>
+            </div>
+          </div>
+          <button class="icon-btn danger" onclick="delJob()" title="刪除這篇" aria-label="刪除這篇"><span data-ic="trash"></span></button>
+        </div>
+      </div>
+      <div class="meta" id="jMeta"></div>
+
+      <div id="progress" class="card hide">
+        <div class="progress-top"><b id="pStage">準備中</b><span class="pct" id="pPct"></span></div>
+        <div class="bar"><i id="pBar" style="width:0"></i></div>
+        <ul class="steps" id="pSteps"></ul>
+        <div class="row"><span class="muted" style="font-size:13px;flex:1" id="pNote">可以先去做別的事，完成後這頁會自動更新。</span>
+          <button id="pStop" onclick="stopJob()"><span data-ic="x"></span><span id="pStopT">停止</span></button></div>
+      </div>
+
+      <div id="jErr" class="card err-card hide">
+        <p class="msg" id="jErrMsg"></p>
+        <div class="row"><button class="primary" onclick="retryJob()"><span data-ic="refresh"></span>重新處理</button><button class="ghost danger" onclick="delJob()"><span data-ic="trash"></span>刪除</button></div>
+      </div>
+
+      <div id="result" class="hide">
+        <nav class="tabs" id="tabs"></nav>
+        <div id="tab_summary" class="tab"></div>
+        <div id="tab_read" class="tab"></div>
+        <div id="tab_pdf" class="tab"></div>
+        <div id="tab_img" class="tab"></div>
+      </div>
+    </section>
+    </div>
+  </main>
+</div>
+
+<dialog id="settings">
+  <div class="dlg-h"><h3>設定</h3><button class="dlg-x" onclick="$('settings').close()" aria-label="關閉" title="關閉（Esc）"><span data-ic="x" data-s="18"></span></button></div>
+  <div class="dlg-b" style="padding-top:4px">
+    <p class="muted" style="margin:0;font-size:14px">選擇用哪一家 AI 翻譯。已經有訂閱的話選「訂閱」，不用另外付費；沒有訂閱可以用 API 金鑰，依用量付費。</p>
+    <label class="field">1. 翻譯方式</label>
+    <div id="backendChoices"></div>
+    <label class="field" id="setupTitle">2. 準備</label>
+    <div id="subBox">
+      <p class="hint" id="subNeed" style="margin:0 0 10px"></p>
+      <ol class="ssteps">
+        <li id="stNode"><span class="st-i"></span><div><b>安裝 Node.js</b><small>訂閱方式需要的執行環境，只要裝一次。</small><div class="st-a"></div></div></li>
+        <li id="stCli"><span class="st-i"></span><div><b id="stCliName">安裝官方工具</b><small id="stCliDesc"></small><div class="st-a"></div></div></li>
+        <li id="stLogin"><span class="st-i"></span><div><b id="stLoginName">登入帳號</b><small id="stLoginDesc"></small><div class="st-a"></div></div></li>
+      </ol>
+      <pre id="taskLog" class="tasklog hide"></pre>
+    </div>
+    <div id="keyBox">
+      <label class="field" for="keyIn" style="margin-top:0">API 金鑰 <span id="keyHint" class="muted" style="font-weight:400"></span></label>
+      <div style="display:flex;gap:8px"><input type="password" id="keyIn" placeholder="sk-ant-..." autocomplete="off" style="flex:1" onchange="loadModels(true)"><button onclick="loadModels(true)">查詢模型</button></div>
+      <p class="hint" id="keyNote"></p>
+    </div>
+    <label class="field" for="modelDefault">3. 預設模型</label>
+    <select id="modelDefault" onchange="testModel()"></select>
+    <p class="hint" id="modelTest"></p>
+    <p class="hint" id="modelNote"></p>
+    <label class="choice" style="margin-top:12px"><input type="checkbox" id="autoFb"><span><b>額度用完時，自動改用次一級的模型繼續</b><small>例如 Opus 用完改用 Sonnet、Gemini Pro 用完改用 Flash，翻譯不會中斷；完成後會在論文資訊標示哪些段落換過模型。訂閱的 ChatGPT、Gemini 由官方工具自己調整，不受這個設定影響。</small></span></label>
+    <p class="hint">按「儲存」時會實際試翻一小段，確定可以用才會儲存，約需 10 到 60 秒。</p>
+    <p id="setMsg"></p>
+  </div>
+  <div class="dlg-f">
+    <button onclick="$('settings').close()">取消</button>
+    <button class="primary" id="saveBtn" onclick="saveSettings()">儲存</button>
+  </div>
+</dialog>
+
+<div class="pop" id="pop" role="menu"></div>
+
+<dialog id="nameDlg">
+  <div class="dlg-b">
+    <h3 id="nmTitle">新增分類資料夾</h3>
+    <label class="field" for="nmIn">分類資料夾名稱</label>
+    <input type="text" id="nmIn" maxlength="60" placeholder="例如：AI 與學習、期末報告" onkeydown="if(event.key==='Enter'){event.preventDefault();$('nmOk').click()}">
+    <p id="nmMsg" class="err" style="min-height:20px;font-size:14px;margin:8px 0 0"></p>
+  </div>
+  <div class="dlg-f"><button id="nmNo">取消</button><button class="primary" id="nmOk">確定</button></div>
+</dialog>
+
+<dialog id="rtDlg">
+  <div class="dlg-b">
+    <h3 id="rtTitle">重新翻譯這一段</h3>
+    <div class="rt-src" id="rtSrc"></div>
+    <div class="rt-old" id="rtOld"></div>
+    <label class="field" for="rtNote">補充要求（可以留空）</label>
+    <textarea id="rtNote" rows="2" placeholder="例如：這段被切斷了，請和上下文一起理解；術語用「後設認知」"></textarea>
+    <div class="chipbtns" id="rtChips"></div>
+    <p class="hint" id="rtHint"></p>
+    <p id="rtMsg" class="err" style="min-height:20px;font-size:14px;margin:8px 0 0"></p>
+  </div>
+  <div class="dlg-f"><button onclick="$('rtDlg').close()">取消</button><button class="primary" id="rtGo" onclick="doRetranslate()"><span data-ic="refresh"></span>重新翻譯</button></div>
+</dialog>
+
+<dialog id="confirmDlg">
+  <div class="dlg-b"><h3 id="cfTitle"></h3><p class="muted" id="cfText" style="margin:0"></p></div>
+  <div class="dlg-f"><button id="cfNo">取消</button><button class="primary" id="cfYes" style="background:var(--danger)!important;border-color:var(--danger)!important;color:#fff!important">確定</button></div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let files = [], current = null, timer = null, histTimer = null, S = {}, HIST = [], tabState = {id:null, k:null};
+let BLOCKS = {}, CAN_RT = false, PDFV = '', pdfState = {id:null, k:null}, FOLDERS = [];
+let SEL = new Set(), anchor = null, DRAG = [];  // 側欄多選與拖曳
+
+// ---- icons
+const P = {
+  palette:'M12 22a10 10 0 1 1 10-10c0 3-2.4 4.5-4.5 4.5H16a2 2 0 0 0-1.6 3.2A1.6 1.6 0 0 1 12 22zM7.5 12h.01M9.5 7.5h.01M14.5 7.5h.01M17 11.5h.01',
+  plus:'M12 5v14M5 12h14', sliders:'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+  upload:'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12', download:'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35', trash:'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6',
+  refresh:'M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15', menu:'M3 6h18M3 12h18M3 18h18',
+  x:'M18 6 6 18M6 6l12 12', file:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
+  link:'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+  ext:'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3', chevD:'M6 9l6 6 6-6', chevL:'M15 18l-6-6 6-6', chevR:'M9 18l6-6-6-6',
+  check:'M20 6 9 17l-5-5', sidebar:'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 3v18',
+  docs:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5', chevsL:'M11 17l-5-5 5-5M18 17l-5-5 5-5',
+  folder:'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z',
+  folderPlus:'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 11v6M9 14h6',
+  dots:'M5 12h.01M12 12h.01M19 12h.01', edit:'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z', alert:'M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z',
+};
+const ic = (n, s=16) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const paintIcons = (root=document) => root.querySelectorAll('[data-ic]').forEach(el => { el.outerHTML = ic(el.dataset.ic, +el.dataset.s || 16); });
+
+// ---- small helpers
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600); }
+function confirmBox(title, text, yes='刪除', danger=true){
+  return new Promise(res => {
+    const d = $('confirmDlg'); $('cfTitle').textContent = title; $('cfText').textContent = text; $('cfYes').textContent = yes;
+    $('cfText').style.whiteSpace = 'pre-line';
+    $('cfYes').style.cssText = danger ? 'background:var(--danger)!important;border-color:var(--danger)!important;color:#fff!important' : '';
+    const done = v => { d.close(); res(v); };
+    $('cfYes').onclick = () => done(true); $('cfNo').onclick = () => done(false); d.oncancel = () => res(false);
+    d.showModal();
+  });
+}
+function toggleSide(force){ document.body.classList.toggle('side-open', force); }
+// 桌面版：論文清單收合成窄欄（記在瀏覽器，下次開啟維持）；手機版：清單從左邊滑出
+const isPhone = () => matchMedia('(max-width:820px)').matches;
+function toggleMini(force){
+  const on = document.body.classList.toggle('side-mini', force);
+  try { localStorage.setItem('sideMini', on ? '1' : ''); } catch(e) {}
+}
+function sideBtn(){ if (isPhone()) toggleSide(); else toggleMini(); }
+try { if (localStorage.getItem('sideMini')) document.body.classList.add('side-mini'); } catch(e) {}
+function fmtSize(b){ return b > 1048576 ? (b/1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b/1024)) + ' KB'; }
+function fmtDate(iso){
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date(), hm = d.toTimeString().slice(0,5);
+  if (d.toDateString() === now.toDateString()) return '今天 ' + hm;
+  const y = new Date(now); y.setDate(now.getDate()-1);
+  if (d.toDateString() === y.toDateString()) return '昨天 ' + hm;
+  return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '/' : '') + (d.getMonth()+1) + '/' + d.getDate();
+}
+async function api(path, opt){ const r = await fetch(path, opt); const j = await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.message || ('錯誤 ' + r.status)); return j; }
+
+// ---- settings
+const BACKEND_DESC = {
+  claude_code:'用 Claude Pro / Max 的額度，不另外收費', api:'依用量計費，不會撞到訂閱上限',
+  codex:'用 ChatGPT Plus / Pro 等方案的額度，不另外收費', openai:'依用量計費，和 ChatGPT 訂閱分開',
+  gemini_cli:'用 Google AI Pro / Ultra 的額度', gemini:'到 Google AI Studio 免費建立，有每日免費額度',
+};
+const BACKEND_SHORT = { claude_code:'Claude 訂閱', api:'Claude API', codex:'ChatGPT 訂閱', openai:'OpenAI API', gemini_cli:'Gemini 訂閱', gemini:'Gemini API' };
+const PROVIDERS = [['Claude（Anthropic）',['claude_code','api']],['ChatGPT（OpenAI）',['codex','openai']],['Gemini（Google）',['gemini_cli','gemini']]];
+const SUB = {
+  claude_code:{cli:'Claude Code', acct:'Claude 帳號',
+    need:'需要 Claude Pro 或 Max 訂閱。',
+    cliDesc:'Anthropic 官方的工具，工具會透過它使用你的訂閱。按下按鈕就會在背景安裝，約 1 到 3 分鐘。',
+    loginDesc:'按「登入」會打開一個小視窗，選擇用 Claude 帳號登入，瀏覽器會打開讓你登入；完成後把小視窗關掉即可。'},
+  codex:{cli:'Codex（ChatGPT 官方工具）', acct:'ChatGPT 帳號',
+    need:'需要 ChatGPT Plus、Pro、Business、Edu 或 Enterprise 等包含 Codex 的方案（各方案的使用上限不同，可在 chatgpt.com 的 Codex 設定裡查看）。',
+    cliDesc:'OpenAI 官方的工具，工具會透過它使用你的 ChatGPT 訂閱。按下按鈕就會在背景安裝，約 1 到 3 分鐘。',
+    loginDesc:'按「登入」會直接打開瀏覽器，用你的 ChatGPT 帳號登入並按允許，完成後回到這裡，狀態會自動變成「已登入」。'},
+  gemini_cli:{cli:'Gemini CLI（Google 官方工具）', acct:'Google 帳號',
+    need:'需要 Google AI Pro 或 Ultra 訂閱，登入時用訂閱的那個 Google 帳號。Google AI Plus、Google One 和免費帳號在 2026 年 6 月已被 Google 改到新工具 Antigravity，不能用這個方式，請改選右邊的「Gemini API 金鑰」（有免費額度）。',
+    cliDesc:'Google 官方的工具，工具會透過它使用你的訂閱。按下按鈕就會在背景安裝，約 1 到 3 分鐘。',
+    loginDesc:'按「登入」會直接打開瀏覽器，用你訂閱的 Google 帳號登入並按允許，完成後回到這裡，狀態會自動變成「已登入」（最多等 5 分鐘）。'},
+};
+const KEYS = {
+  api:{ph:'sk-ant-...', html:'到 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude 開發者平台</a> 建立金鑰並儲值。依用量計費，處理完會顯示花費。'},
+  openai:{ph:'sk-...', html:'到 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI 平台</a> 建立金鑰，並先在 Billing 儲值。<b>ChatGPT 訂閱和 API 是分開付費的</b>，有 ChatGPT 訂閱的話建議選左邊的「ChatGPT 訂閱」。'},
+  gemini:{ph:'AIza...', html:'用 Google 帳號登入 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>，按「Create API key」即可免費取得，有每日免費額度（超過會暫時無法使用，隔天恢復）。免費額度的內容可能被 Google 用來改進服務，未公開的論文請留意。'},
+};
+const isSub = b => !!SUB[b];
+async function loadSettings(){
+  S = await api('/api/settings');
+  $('ver').textContent = 'v' + S.version + '  ·  author: Javiis & claude code';
+  $('keyWarn').classList.toggle('hide', !!S.ready);
+  $('keyWarnText').textContent = S.not_ready_reason;
+  $('backendName').textContent = BACKEND_SHORT[S.backend] || S.backend;
+  paintBackendDot();
+  fillModels($('model'), S.models, S.model);
+  $('costTip').innerHTML = S.backend === 'api'
+    ? '<b>費用</b>依用量計費，處理完成後會顯示這次的實際花費。只勾重點摘要會便宜很多。'
+    : S.backend === 'openai' || S.backend === 'gemini'
+    ? '<b>費用</b>依用量計費（Gemini 有每日免費額度），實際花費請到該平台的後台查看。'
+    : `<b>費用</b>用${esc(BACKEND_SHORT[S.backend])}不另外收費，會用掉訂閱的使用額度。常撞到上限可換成較小的模型。`;
+}
+function fillModels(sel, models, value){
+  sel.innerHTML = (models||[]).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('') || '<option value="">（先填入金鑰再查詢）</option>';
+  sel.value = value || (models && models[0] ? models[0].id : '');
+  if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;
+}
+function renderBackends(cur){
+  $('backendChoices').innerHTML = PROVIDERS.map(([name, ids]) => `<div class="bhead">${esc(name)}</div><div class="bgroup">` + ids.map(id => {
+    const b = S.backends.find(x => x.id === id) || {name:id};
+    return `<label class="choice"><input type="radio" name="backend" value="${id}" ${id===cur?'checked':''} onchange="pickBackend()"><span><b>${esc(b.name)}</b><small>${esc(BACKEND_DESC[id]||'')}</small></span></label>`;
+  }).join('') + '</div>').join('');
+}
+const pickedBackend = () => (document.querySelector('input[name=backend]:checked')||{}).value;
+let POLL = null;
+async function pickBackend(){
+  const b = pickedBackend(), info = S.backends.find(x => x.id === b) || {};
+  $('setMsg').textContent = ''; $('keyIn').value = '';
+  $('subBox').classList.toggle('hide', !isSub(b));
+  $('keyBox').classList.toggle('hide', isSub(b));
+  $('setupTitle').textContent = isSub(b) ? '2. 安裝與登入（第一次使用才需要）' : '2. 填入 API 金鑰';
+  clearInterval(POLL); POLL = null;
+  if (isSub(b)) {
+    const g = SUB[b];
+    $('subNeed').textContent = g.need;
+    $('stCliName').textContent = '安裝 ' + g.cli; $('stCliDesc').textContent = g.cliDesc;
+    $('stLoginName').textContent = '登入你的 ' + g.acct; $('stLoginDesc').textContent = g.loginDesc;
+    $('modelNote').textContent = b === 'claude_code' ? '常撞到訂閱上限時可以換成 Sonnet 或 Haiku。' : '會用官方工具目前的預設模型。';
+    await refreshSub();
+    POLL = setInterval(() => { if ($('settings').open) refreshSub(); else { clearInterval(POLL); POLL = null; } }, 2500);
+  } else {
+    const k = KEYS[b];
+    $('keyIn').placeholder = k.ph; $('keyNote').innerHTML = k.html + ' 金鑰只存在這台電腦的 <code>data/config.json</code>。';
+    $('keyHint').textContent = info.has_key ? `（目前：${info.key_hint}，留空表示不更換）` : '（尚未設定）';
+    $('modelNote').textContent = b === 'api' ? '' : '清單是用你的金鑰查到的模型。有些模型雖然列出來，你的帳號（特別是免費額度）卻不能用，所以填入金鑰後會自動試用、選好能用的；改選其他模型時也會先試一次。';
+  }
+  await loadModels(false);
+}
+const canTest = b => b === 'openai' || b === 'gemini';
+const keyQ = () => { const k = $('keyIn').value.trim(); return k ? '?key=' + encodeURIComponent(k) : ''; };
+async function loadModels(fromKey){
+  const b = pickedBackend(), key = $('keyIn').value.trim();
+  if (fromKey && !key) return;
+  const info = S.backends.find(x => x.id === b) || {};
+  $('modelTest').textContent = '';
+  try {
+    const r = await api(`/api/models/${b}` + keyQ());
+    fillModels($('modelDefault'), r.models, info.model || r.model);
+    $('setMsg').textContent = '';
+    // 剛貼上金鑰、或還沒選過模型：自動從建議的模型開始試，選出你的帳號真的能用的
+    if (canTest(b) && r.models.length && (fromKey || !info.model)) await autoPick();
+  } catch(e) {
+    fillModels($('modelDefault'), [], '');
+    if (fromKey) { $('setMsg').textContent = e.message; $('setMsg').className = 'err'; }
+  }
+}
+async function autoPick(){
+  const b = pickedBackend();
+  $('modelTest').innerHTML = '<span class="spin"></span> 正在幫你找這個帳號可以用的模型（逐一試用，約 10 到 60 秒）…'; $('modelTest').className = 'hint';
+  try {
+    const r = await api(`/api/models/${b}/test`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key:$('keyIn').value.trim()})});
+    const lst = await api(`/api/models/${b}` + keyQ());
+    fillModels($('modelDefault'), lst.models, r.model);
+    $('modelTest').innerHTML = `<span style="color:var(--ok)">✓ 已選好可以用的模型：<b>${esc(r.model)}</b></span>` +
+      (r.tried.length ? `　略過 ${r.tried.length} 個你的帳號不能用的模型（清單上已標示）` : '');
+  } catch(e) {
+    $('modelTest').innerHTML = `<span class="err">找不到可以用的模型：${esc(e.message)}</span>`;
+  }
+}
+async function testModel(){
+  const b = pickedBackend(), m = $('modelDefault').value;
+  if (!canTest(b) || !m) return;
+  $('modelTest').innerHTML = `<span class="spin"></span> 正在試用 ${esc(m)}…`; $('modelTest').className = 'hint';
+  try {
+    await api(`/api/models/${b}/test`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key:$('keyIn').value.trim(), model:m})});
+    if ($('modelDefault').value === m) $('modelTest').innerHTML = `<span style="color:var(--ok)">✓ ${esc(m)} 可以使用</span>`;
+  } catch(e) {
+    if ($('modelDefault').value !== m) return;
+    $('modelTest').innerHTML = `<span class="err">✗ ${esc(e.message)}</span> <button onclick="autoPick()" style="padding:2px 10px;font-size:12.5px">幫我找能用的模型</button>`;
+    const o = [...$('modelDefault').options].find(x => x.value === m);
+    if (o && !o.textContent.includes('不能用')) o.textContent += '（你的帳號不能用）';
+  }
+}
+function stepUI(id, done, label, action){
+  const li = $(id); li.classList.toggle('ok', !!done);
+  li.querySelector('.st-i').textContent = done ? '✓' : (id === 'stNode' ? '1' : id === 'stCli' ? '2' : '3');
+  li.querySelector('.st-a').innerHTML = (done ? `<span style="color:var(--accent)">${label}</span>` : '') + (action || '');
+}
+async function refreshSub(){
+  const b = pickedBackend(); if (!isSub(b)) return;
+  let st; try { st = await api('/api/providers/' + b); } catch(e) { return; }
+  if (pickedBackend() !== b) return;
+  const nt = st.node_task || {}, t = st.task || {};
+  stepUI('stNode', st.node, '已安裝',
+    st.node ? '' : nt.running ? '<span class="spin"></span> 正在安裝 Node.js…（Windows 若詢問是否允許變更，請按「是」）'
+    : `<button class="primary" onclick="provAct('node','install')">安裝 Node.js</button><span class="muted">或到 <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a> 下載 LTS 版</span>`);
+  const installing = t.kind === 'install' && t.running;
+  stepUI('stCli', st.cli, '已安裝',
+    st.cli ? '' : installing ? '<span class="spin"></span> 正在安裝，約 1 到 3 分鐘…'
+    : `<button class="primary" ${st.node?'':'disabled'} onclick="provAct('${b}','install')">一鍵安裝</button>` + (t.kind==='install' && t.ok===false ? '<span class="err">安裝失敗，可看下方訊息，或再按一次</span>' : ''));
+  const logging = t.kind === 'login' && t.running;
+  const li = st.logged_in;
+  stepUI('stLogin', li === true, '已登入',
+    !st.cli ? '<span class="muted">裝好上一步後才能登入</span>'
+    : logging ? '<span class="spin"></span> 等待你在瀏覽器完成登入…' + (t.url ? ` 瀏覽器沒有自動打開的話，<a href="${esc(t.url)}" target="_blank" rel="noopener">點這裡登入</a>` : '')
+    : `<button class="${li===true?'':'primary'}" onclick="provAct('${b}','login')">${li===true?'重新登入 / 換帳號':'登入'}</button>` + (t.kind === 'login' && t.ok === false ? '<span class="err">登入沒有完成，可看下方訊息，或再按一次</span>' : li === false ? '<span class="muted">尚未登入</span>' : ''));
+  const log = [nt.running || nt.ok === false ? nt.log : '', installing || (t.ok === false) ? t.log : ''].filter(Boolean).join('\n');
+  $('taskLog').textContent = log; $('taskLog').classList.toggle('hide', !log);
+  $('taskLog').scrollTop = 1e9;
+}
+async function provAct(b, action){
+  try {
+    const r = await api(`/api/providers/${b}/${action}`, {method:'POST'});
+    if (action === 'login' && r.message) { $('setMsg').textContent = r.message; $('setMsg').className = 'muted'; }
+  } catch(e) { $('setMsg').textContent = e.message; $('setMsg').className = 'err'; }
+  refreshSub();
+}
+async function openSettings(){
+  $('setMsg').textContent=''; $('keyIn').value='';
+  $('settings').showModal();
+  try { await loadSettings(); } catch(e) {}
+  renderBackends(S.backend); pickBackend();
+  $('autoFb').checked = S.auto_fallback !== false;
+}
+async function saveSettings(){
+  const btn = $('saveBtn'); btn.disabled = true;
+  $('setMsg').innerHTML = '<span class="spin"></span> 正在試翻一小段，確認可以使用，請稍候…'; $('setMsg').className = 'muted';
+  try {
+    await api('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({backend:pickedBackend(), api_key:$('keyIn').value, model:$('modelDefault').value, auto_fallback:$('autoFb').checked})});
+    $('settings').close(); await loadSettings(); toast('設定已儲存');
+  } catch(e){ $('setMsg').textContent = e.message; $('setMsg').className = 'err'; }
+  btn.disabled = false;
+}
+
+// 右上角燈號：綠＝可以用、黃＝還沒設定好、紅＝斷線（不論是 Claude 訂閱或 API 模式）
+let NET_OK = navigator.onLine, SERVER_OK = true;
+function paintBackendDot(){
+  if (!S || !S.backends) return;  // 設定還沒載入
+  const off = !NET_OK || !SERVER_OK;
+  $('backendDot').className = 'dot ' + (off ? 'err' : S.ready ? 'ok' : 'warn');
+  $('backendPill').title = !SERVER_OK ? '連不到工具程式：程式可能已經關閉，請重新開啟工具'
+    : !NET_OK ? '網路已斷線：恢復連線前無法翻譯'
+    : S.ready ? '翻譯方式：' + (BACKEND_SHORT[S.backend]||'') : S.not_ready_reason;
+}
+async function checkNet(){
+  try {
+    const r = await fetch('/api/net', {cache:'no-store'}); const j = await r.json();
+    SERVER_OK = true; NET_OK = navigator.onLine && !!j.online;
+  } catch(e){ SERVER_OK = false; }
+  paintBackendDot();
+}
+addEventListener('online', checkNet);
+addEventListener('offline', () => { NET_OK = false; paintBackendDot(); });
+setInterval(checkNet, 15000); setTimeout(checkNet, 1500);
+
+// ---- new paper
+const drop = $('drop'), fileIn = $('fileIn');
+fileIn.onchange = () => { pick(fileIn.files); fileIn.value = ''; };
+['dragover','dragenter'].forEach(ev => drop.addEventListener(ev, e => {e.preventDefault(); drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => {e.preventDefault(); drop.classList.remove('over');}));
+drop.addEventListener('drop', e => pick(e.dataTransfer.files));
+// 拖到視窗任何地方都可以，不會讓瀏覽器直接打開 PDF
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => { e.preventDefault(); if (!drop.contains(e.target) && e.dataTransfer.files.length) { showNew(); pick(e.dataTransfer.files); } });
+function pick(list){
+  let bad = 0;
+  for (const f of list) {
+    if (!f.name.toLowerCase().endsWith('.pdf')) { bad++; continue; }
+    if (!files.some(x => x.name===f.name && x.size===f.size)) files.push(f);
+  }
+  if (bad) toast(`略過 ${bad} 個不是 PDF 的檔案`);
+  renderFiles();
+}
+function renderFiles(){
+  $('fileList').innerHTML = files.map((f,i) => `<li>${ic('file')}<span class="n" title="${esc(f.name)}">${esc(f.name)}</span><span class="s">${fmtSize(f.size)}</span><button class="icon-btn" onclick="files.splice(${i},1);renderFiles()" aria-label="移除">${ic('x',14)}</button></li>`).join('');
+  updateGo();
+}
+const urlList = () => $('url').value.split(/\s+/).filter(u => /^https?:\/\//i.test(u));
+$('url').addEventListener('input', updateGo);
+function updateGo(){
+  const nu = urlList().length, n = files.length + nu;
+  $('urlCount').textContent = nu ? `已辨識 ${nu} 個連結` : '';
+  $('go').textContent = n > 1 ? `開始處理 ${n} 篇` : '開始處理';
+}
+function syncOpts(){
+  const t = $('o_translate').checked;
+  $('o_layout').disabled = !t; if (!t) $('o_layout').checked = false;
+  $('layoutNote').textContent = t ? '把譯文放回原位置，另附左右對照版' : '需要先勾選「翻譯全文」';
+}
+$('o_translate').onchange = syncOpts;
+
+function showMsg(html, isErr){ const m = $('newMsg'); m.innerHTML = html; m.className = 'notice' + (isErr ? ' err' : ''); }
+async function start(){
+  $('newMsg').className = 'notice hide';
+  const opts = ['o_summary','o_translate'].some(id => $(id).checked);
+  if (!files.length && !urlList().length) return showMsg('請先上傳 PDF，或貼上論文連結。', true);
+  if (!opts) return showMsg('請至少勾選一項功能。', true);
+  const fd = new FormData();
+  files.forEach(f => fd.append('file', f));
+  fd.append('urls', $('url').value);
+  for (const [k,id] of [['summary','o_summary'],['translate','o_translate'],['layout_pdf','o_layout']]) fd.append(k, $(id).checked?'1':'0');
+  fd.append('model', $('model').value);
+  fd.append('folder', $('folderSel').value === '__new' ? '' : $('folderSel').value);
+  const go = $('go'); go.disabled = true; go.innerHTML = '<span class="spin"></span> 上傳中…';
+  try {
+    const j = await api('/api/jobs', {method:'POST', body: fd});
+    files = []; $('url').value = ''; renderFiles();
+    await loadHist();
+    if (j.ids.length === 1) openJob(j.id);
+    else showMsg(`已加入 ${j.ids.length} 篇到佇列，會一篇接一篇自動處理，進度看左側清單。` +
+      (j.skipped.length ? `<br>略過不是 PDF 的檔案：${j.skipped.map(esc).join('、')}` : '') + '<br>可以繼續加入更多論文。');
+  } catch(e){ showMsg(esc(e.message), true); }
+  go.disabled = false; updateGo();
+}
+
+// ---- history
+function fileName(m){
+  if (m.base_name) return m.base_name;
+  return (m.source || m.id).split(/[\\/]/).pop().replace(/\.pdf$/i, '');
+}
+const showZh = () => localStorage.getItem('nameMode') === 'zh';  // 預設顯示檔名
+const displayName = m => (showZh() && m.title_zh) ? m.title_zh : fileName(m);
+function setZh(on){ localStorage.setItem('nameMode', on ? 'zh' : 'file'); paintZh(); renderHist(); if (current) refresh(); }
+function paintZh(){ $('nmZh').classList.toggle('on', showZh()); $('nmFile').classList.toggle('on', !showZh()); }
+// 燈號：ok 綠＝完成、run 藍＝執行中、warn 黃＝有問題、stop 紅＝已停止、灰＝排隊中
+function state(m){
+  if (m.status==='done') return m.missing_blocks ? ['warn', `完成 · ${m.missing_blocks} 段沒翻到`] : ['ok','完成'];
+  if (m.status==='error') return ['warn','有問題'];
+  if (m.status==='stopped') return ['stop','已停止'];
+  if (m.queue_pos===0 || m.status==='running') {
+    if (m.stopping) return ['run','停止中…'];
+    return ['run', m.progress!=null ? `處理中 ${m.progress}%` : '處理中'];
+  }
+  if (m.queue_pos!=null) return ['', m.queue_pos===1 ? '排隊中 · 下一篇' : `排隊中 · 前面 ${m.queue_pos} 篇`];
+  return ['', '排隊中'];
+}
+async function loadHist(){
+  const [items, folders] = await Promise.all([api('/api/jobs'), api('/api/folders')]);
+  HIST = items; FOLDERS = folders.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  renderHist(); renderFolderSel();
+  clearTimeout(histTimer);
+  if (HIST.some(m => m.queue_pos!=null)) histTimer = setTimeout(loadHist, 4000);
+}
+
+// ---- 資料夾
+const folderOf = m => FOLDERS.some(f => f.id === m.folder) ? m.folder : null;  // 資料夾被刪掉的話視為未分類
+const closedSet = () => new Set(JSON.parse(localStorage.getItem('closedFolders') || '[]'));
+function toggleFolder(fid){
+  const s = closedSet(); s.has(fid) ? s.delete(fid) : s.add(fid);
+  localStorage.setItem('closedFolders', JSON.stringify([...s])); renderHist();
+}
+// 沒放資料夾的論文依加入日期分組：今天、昨天、11 月 25 日（週二）
+function dayLabel(iso){
+  const d = new Date(iso), now = new Date();
+  if (d.toDateString() === now.toDateString()) return '今天';
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return '昨天';
+  return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + ' 年 ' : '') + `${d.getMonth()+1} 月 ${d.getDate()} 日（週${'日一二三四五六'[d.getDay()]}）`;
+}
+function paperLi(m, inFolder){
+  const [c, l] = state(m);
+  const sel = isSel(m.id), fid = folderOf(m) || '';
+  return `<li data-id="${m.id}" data-f="${fid}" class="paper${inFolder ? ' in' : ''}${current===m.id ? ' on' : ''}${sel ? ' sel' : ''}${DRAG.includes(m.id) ? ' dragging' : ''}" draggable="true" role="option" aria-selected="${sel || current===m.id}" onclick="paperClick(event,'${m.id}')" title="${esc(m.title||'')}">
+    <i class="dot ${c}"></i><div style="min-width:0;flex:1"><div class="t">${esc(displayName(m))}</div><div class="d">${fmtDate(m.created)} · ${l}</div>
+    ${c==='run' ? `<div class="mini"><i style="width:${m.progress||2}%"></i></div>` : ''}</div></li>`;
+}
+function renderHist(){
+  for (const id of [...SEL]) if (!HIST.some(m => m.id === id)) SEL.delete(id);  // 已刪除的論文移出選取
+  const q = $('q').value.trim().toLowerCase();
+  const items = q ? HIST.filter(m => [fileName(m), m.title, m.title_zh].some(s => (s||'').toLowerCase().includes(q))) : HIST;
+  const closed = closedSet(), cur = HIST.find(m => m.id === current);
+  let html = '';
+  for (const f of FOLDERS) {
+    const ps = items.filter(m => folderOf(m) === f.id);
+    if (q && !ps.length) continue;
+    // 搜尋時、或正在看的論文在裡面時，自動展開
+    const open = q || !closed.has(f.id) || (cur && folderOf(cur) === f.id);
+    html += `<li class="grp${open ? '' : ' closed'}" data-f="${f.id}" onclick="toggleFolder('${f.id}')" title="${esc(f.name)}">
+      <span class="chev">${ic('chevD',14)}</span><span class="fic">${ic('folder',15)}</span><span class="nm">${esc(f.name)}</span><span class="cnt">${HIST.filter(m => folderOf(m) === f.id).length}</span>
+      <button class="more" onclick="event.stopPropagation();folderMenu(event,'${f.id}')" aria-label="分類資料夾選項">${ic('dots',16)}</button></li>`;
+    if (open) html += ps.map(m => paperLi(m, true)).join('') || `<li class="fempty" data-f="${f.id}">空的，把論文拖到這裡</li>`;
+  }
+  const loose = items.filter(m => !folderOf(m));
+  if (FOLDERS.length && (loose.length || !q)) html += `<li class="sec" data-f="">未分類（依加入日期）</li>`;
+  let lastDay = null;
+  for (const m of loose) {
+    const day = dayLabel(m.created);
+    if (day !== lastDay) { html += `<li class="day" data-f="">${day}</li>`; lastDay = day; }
+    html += paperLi(m, false);
+  }
+  $('hist').innerHTML = html || `<li class="empty">${q ? '找不到符合的論文' : '還沒有紀錄，從右邊加入第一篇吧'}</li>`;
+  const run = HIST.filter(m => m.queue_pos===0).length, wait = HIST.filter(m => m.queue_pos>0).length;
+  $('railN').textContent = HIST.length; $('railRun').classList.toggle('hide', !run);
+  $('sideFoot').textContent = `共 ${HIST.length} 篇` + (FOLDERS.length ? ` · ${FOLDERS.length} 個分類資料夾` : '') + (run ? ` · 處理中 ${run}` : '') + (wait ? ` · 排隊 ${wait}` : '');
+  paintSelBar();
+}
+
+// ---- 多選：點一下＝開啟並只選這篇；Ctrl（Mac 為 ⌘）＋點＝加選／取消；Shift＋點＝選起點到這篇之間的全部
+// SEL、anchor 宣告在檔案前面的全域區
+// 只有「正在看的那篇」被選時不另外上色，維持原本的開啟樣式
+const isSel = id => SEL.has(id) && !(SEL.size === 1 && id === current);
+const visibleIds = () => [...$('hist').querySelectorAll('li.paper')].map(li => li.dataset.id);
+function paperClick(e, id){
+  if (e.shiftKey) {
+    const ids = visibleIds();
+    let a = ids.indexOf(anchor);
+    if (a < 0) { a = ids.indexOf(current); if (a < 0) a = ids.indexOf(id); anchor = ids[a]; }
+    const b = ids.indexOf(id), range = ids.slice(Math.min(a, b), Math.max(a, b) + 1);
+    if (!(e.ctrlKey || e.metaKey)) SEL = new Set();
+    range.forEach(x => SEL.add(x));
+    renderHist(); return;
+  }
+  if (e.ctrlKey || e.metaKey) {
+    // 第一次 Ctrl＋點時，把正在看的那篇也算進去
+    if (SEL.size === 0 && current && visibleIds().includes(current)) SEL.add(current);
+    SEL.has(id) ? SEL.delete(id) : SEL.add(id);
+    anchor = id; renderHist(); return;
+  }
+  openJob(id);
+}
+function clearSel(){ SEL = current ? new Set([current]) : new Set(); anchor = current; renderHist(); }
+function paintSelBar(){
+  const n = SEL.size, show = n > 1 || (n === 1 && !SEL.has(current));
+  $('selBar').classList.toggle('hide', !show);
+  if (show) $('selN').textContent = `已選 ${n} 篇`;
+}
+function openSelMove(e){
+  e.stopPropagation();
+  const ids = [...SEL], fs = new Set(ids.map(id => folderOf(HIST.find(m => m.id === id) || {})));
+  const cur = fs.size === 1 ? [...fs][0] : undefined;  // 全都在同一個資料夾時打勾
+  const row = (fid, name) => `<a onclick="moveTo([...SEL], ${fid ? `'${fid}'` : 'null'})"><span class="ck">${cur === fid ? ic('check',14) : ''}</span>${fid ? ic('folder',15) : ''}${esc(name)}</a>`;
+  showPop(e, `<div class="hd">把 ${ids.length} 篇移到</div>` + FOLDERS.map(f => row(f.id, f.name)).join('') + row(null, '未分類') +
+    `<hr><a onclick="selMoveNew()">${ic('folderPlus',15)}新分類資料夾…</a>`);
+}
+async function selMoveNew(){ const ids = [...SEL]; const f = await newFolder(); if (f) moveTo(ids, f.id); }
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select,dialog') || $('pop').classList.contains('on')) return;
+  if (e.key === 'Escape' && SEL.size > 1) clearSel();
+  // 滑鼠停在側欄時，Ctrl＋A 選取目前看得到的全部論文
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && $('hist').matches(':hover')) {
+    e.preventDefault(); SEL = new Set(visibleIds()); renderHist();
+  }
+});
+
+// ---- 拖曳：拖已選取的論文會一起移；可以放在資料夾標題、資料夾裡的任何一篇、或「未分類」區
+let dragTarget, openTimer = null;
+const hist = $('hist');
+function clearDropMarks(){ hist.querySelectorAll('.drop-on,.drop-zone').forEach(x => x.classList.remove('drop-on','drop-zone')); }
+function endDrag(){ DRAG = []; dragTarget = undefined; clearTimeout(openTimer); clearDropMarks(); hist.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); }
+hist.addEventListener('dragstart', e => {
+  const li = e.target.closest('li.paper'); if (!li) return;
+  const id = li.dataset.id;
+  DRAG = SEL.has(id) && SEL.size > 1 ? visibleIds().filter(x => SEL.has(x)) : [id];
+  // 選取的有些在收合的資料夾裡，也一起帶上
+  for (const x of SEL) if (DRAG.length > 1 && !DRAG.includes(x)) DRAG.push(x);
+  DRAG.forEach(x => hist.querySelector(`li.paper[data-id="${x}"]`)?.classList.add('dragging'));
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', DRAG.join(','));
+  if (DRAG.length > 1) {
+    const g = document.createElement('div'); g.className = 'drag-ghost'; g.textContent = `${DRAG.length} 篇論文`;
+    document.body.appendChild(g); e.dataTransfer.setDragImage(g, 16, 16); setTimeout(() => g.remove(), 0);
+  }
+});
+// 拖曳中清單會重畫（自動展開資料夾），原本的元素可能已不在，所以掛在 document 上
+document.addEventListener('dragend', () => { if (DRAG.length) endDrag(); });
+hist.addEventListener('dragover', e => {
+  if (!DRAG.length) return;
+  e.preventDefault();
+  // 靠近上下邊緣時自動捲動
+  const r = hist.getBoundingClientRect(), edge = 48;
+  if (e.clientY < r.top + edge) hist.scrollTop -= Math.ceil((r.top + edge - e.clientY) / 4);
+  else if (e.clientY > r.bottom - edge) hist.scrollTop += Math.ceil((e.clientY - r.bottom + edge) / 4);
+  const t = e.target.closest('li[data-f]');
+  const fid = t ? t.dataset.f : undefined;
+  // 沒有資料夾時「未分類」不是有意義的目標
+  const valid = fid !== undefined && (fid || FOLDERS.length);
+  e.dataTransfer.dropEffect = valid ? 'move' : 'none';
+  if ((valid ? fid : undefined) === dragTarget) return;
+  dragTarget = valid ? fid : undefined; clearDropMarks(); clearTimeout(openTimer);
+  if (!valid) return;
+  const head = fid ? hist.querySelector(`li.grp[data-f="${fid}"]`) : hist.querySelector('li.sec');
+  head?.classList.add('drop-on');
+  hist.querySelectorAll(`li.paper[data-f="${fid}"],li.fempty[data-f="${fid}"]`).forEach(x => x.classList.add('drop-zone'));
+  // 停在收合的資料夾上一下，就自動展開
+  if (head?.classList.contains('closed')) openTimer = setTimeout(() => {
+    const s = closedSet(); s.delete(fid); localStorage.setItem('closedFolders', JSON.stringify([...s]));
+    const keep = dragTarget; renderHist(); dragTarget = undefined;  // 重畫後重新標示
+    if (keep === fid) hist.querySelector(`li.grp[data-f="${fid}"]`)?.classList.add('drop-on');
+  }, 600);
+});
+hist.addEventListener('dragleave', e => { if (DRAG.length && !hist.contains(e.relatedTarget)) { dragTarget = undefined; clearTimeout(openTimer); clearDropMarks(); } });
+hist.addEventListener('drop', e => {
+  if (!DRAG.length) return;
+  e.preventDefault(); e.stopPropagation();
+  const t = e.target.closest('li[data-f]'), ids = DRAG;
+  endDrag();
+  if (!t || (!t.dataset.f && !FOLDERS.length)) return;
+  const fid = t.dataset.f || null;
+  const todo = ids.filter(id => folderOf(HIST.find(m => m.id === id) || {}) !== fid);
+  if (todo.length) moveTo(todo, fid); else renderHist();
+});
+
+async function moveTo(ids, fid){
+  try {
+    await api('/api/jobs/move', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids, folder: fid})});
+    if (fid) { const s = closedSet(); s.delete(fid); localStorage.setItem('closedFolders', JSON.stringify([...s])); }
+    const name = fid ? (FOLDERS.find(f => f.id === fid) || {}).name : '未分類';
+    toast(ids.length > 1 ? `已把 ${ids.length} 篇移到「${name}」` : `已移到「${name}」`);
+    if (SEL.size > 1) { SEL = current ? new Set([current]) : new Set(); anchor = current; }
+    await loadHist(); if (current) paintFolderBtn();
+  } catch(e){ toast(e.message); }
+}
+function askName(title, value=''){
+  return new Promise(res => {
+    const d = $('nameDlg'); $('nmTitle').textContent = title; $('nmIn').value = value; $('nmMsg').textContent = '';
+    $('nmOk').onclick = () => { const v = $('nmIn').value.trim(); if (!v) { $('nmMsg').textContent = '請輸入分類資料夾名稱'; return; } d.close(); res(v); };
+    $('nmNo').onclick = () => { d.close(); res(null); }; d.oncancel = () => res(null);
+    d.showModal(); $('nmIn').focus(); $('nmIn').select();
+  });
+}
+async function newFolder(){
+  const name = await askName('新增分類資料夾'); if (!name) return null;
+  try {
+    const f = await api('/api/folders', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})});
+    await loadHist(); toast(`已新增分類資料夾「${f.name}」`); return f;
+  } catch(e){ toast(e.message); return null; }
+}
+// 浮動選單（資料夾選項、移到資料夾）
+function showPop(e, html){
+  const p = $('pop'); p.innerHTML = html; p.classList.add('on');
+  const r = e.currentTarget.getBoundingClientRect();
+  p.style.left = Math.min(r.left, innerWidth - p.offsetWidth - 8) + 'px';
+  p.style.top = Math.min(r.bottom + 4, innerHeight - p.offsetHeight - 8) + 'px';
+}
+const hidePop = () => $('pop').classList.remove('on');
+document.addEventListener('click', e => { if (!e.target.closest('#pop') || e.target.closest('#pop a')) hidePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hidePop(); });
+window.addEventListener('resize', hidePop);
+$('hist').addEventListener('scroll', hidePop);
+// ---- 介面配色（只換介面顏色，PDF 不受影響）：選淺色／深色＋主要色彩，其餘由 CSS 規則算出
+function themePop(){
+  const p = themePref();
+  return '<div class="hd">介面配色（不影響 PDF）</div>'
+    + '<div class="tm-seg">' + [['light','淺色'],['dark','深色'],['auto','跟著系統']].map(([k, n]) =>
+        `<button class="${p.mode===k?'on':''}" onclick="setTheme(event,'${k}',null)">${n}</button>`).join('') + '</div>'
+    + '<div class="hd">主要色彩</div><div class="tm-sw">' + Object.entries(TINTS).map(([k, [n, h, c]]) =>
+        `<button class="tsw ${p.tint===k?'on':''}" title="${n}" aria-label="${n}" style="--th:${h};--tc:${c}" onclick="setTheme(event,null,'${k}')"></button>`).join('')
+    + `</div><div class="tm-name">${TINTS[p.tint][0]}</div>`;
+}
+function setTheme(e, mode, tint){
+  e.stopPropagation();
+  try { if (mode) localStorage.setItem('mode', mode); if (tint) localStorage.setItem('tint', tint); } catch(_) {}
+  applyTheme();
+  $('pop').innerHTML = themePop();
+}
+function themeMenu(e){ e.stopPropagation(); showPop(e, themePop()); }
+function folderMenu(e, fid){
+  e.stopPropagation();
+  showPop(e, `<a onclick="renameFolder('${fid}')">${ic('edit',15)}重新命名</a><a class="danger" onclick="deleteFolder('${fid}')">${ic('trash',15)}刪除分類資料夾</a>`);
+}
+async function renameFolder(fid){
+  const f = FOLDERS.find(x => x.id === fid); if (!f) return;
+  const name = await askName('重新命名分類資料夾', f.name); if (!name || name === f.name) return;
+  try { await api('/api/folders/' + fid, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})}); await loadHist(); if (current) paintFolderBtn(); }
+  catch(e){ toast(e.message); }
+}
+async function deleteFolder(fid){
+  const f = FOLDERS.find(x => x.id === fid); if (!f) return;
+  const n = HIST.filter(m => folderOf(m) === fid).length;
+  const ok = await confirmBox(`刪除分類資料夾「${f.name}」？`, n ? `裡面的 ${n} 篇論文不會被刪除，會移回「未分類」。` : '這個分類資料夾是空的。', '刪除分類資料夾');
+  if (!ok) return;
+  try { await api('/api/folders/' + fid, {method:'DELETE'}); await loadHist(); if (current) paintFolderBtn(); toast('已刪除分類資料夾'); }
+  catch(e){ toast(e.message); }
+}
+// 論文頁標題旁的「📁 資料夾 ▾」
+function paintFolderBtn(){
+  const m = HIST.find(x => x.id === current); if (!m) return;
+  const f = FOLDERS.find(x => x.id === folderOf(m));
+  $('jFolderN').textContent = f ? f.name : '未分類';
+}
+function openMoveMenu(e){
+  e.stopPropagation();
+  const m = HIST.find(x => x.id === current); if (!m) return;
+  const batch = m.batch ? HIST.filter(x => x.batch === m.batch) : [m];
+  const cur = folderOf(m);
+  const row = (fid, name) => `<a onclick="moveCurrent(${fid ? `'${fid}'` : 'null'})"><span class="ck">${cur === fid ? ic('check',14) : ''}</span>${fid ? ic('folder',15) : ''}${esc(name)}</a>`;
+  showPop(e, `<div class="hd">移到分類資料夾</div>` +
+    (batch.length > 1 ? `<label onclick="event.stopPropagation()"><input type="checkbox" id="mvBatch" ${localStorage.getItem('mvBatch')==='1'?'checked':''} onchange="localStorage.setItem('mvBatch',this.checked?'1':'0')">連同同一批加入的 ${batch.length} 篇一起移</label><hr>` : '') +
+    FOLDERS.map(f => row(f.id, f.name)).join('') + row(null, '未分類') +
+    `<hr><a onclick="moveCurrentNew()">${ic('folderPlus',15)}新分類資料夾…</a>`);
+}
+function moveIds(){
+  const m = HIST.find(x => x.id === current);
+  return m && m.batch && $('mvBatch')?.checked ? HIST.filter(x => x.batch === m.batch).map(x => x.id) : [current];
+}
+function moveCurrent(fid){ moveTo(moveIds(), fid); }
+async function moveCurrentNew(){ const ids = moveIds(); const f = await newFolder(); if (f) moveTo(ids, f.id); }
+// 上傳時直接放進資料夾
+function renderFolderSel(){
+  const sel = $('folderSel'), want = sel.value || localStorage.getItem('uploadFolder') || '';
+  sel.innerHTML = `<option value=""></option>` + FOLDERS.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('') + `<option value="__new">＋ 新分類資料夾…</option>`;
+  sel.value = FOLDERS.some(f => f.id === want) ? want : '';
+}
+async function folderSelChanged(){
+  const sel = $('folderSel');
+  if (sel.value === '__new') { sel.value = ''; const f = await newFolder(); if (f) { renderFolderSel(); sel.value = f.id; } }
+  localStorage.setItem('uploadFolder', sel.value);
+}
+function showNew(){
+  current = null; clearTimeout(timer); SEL = new Set(); anchor = null;
+  $('newView').classList.remove('hide'); $('jobView').classList.add('hide');
+  toggleSide(false); renderHist(); $('main').scrollTop = 0;
+}
+
+// ---- job
+async function openJob(id){
+  current = id; clearTimeout(timer); SEL = new Set([id]); anchor = id;
+  $('newView').classList.add('hide'); $('jobView').classList.remove('hide');
+  toggleSide(false); $('main').scrollTop = 0;
+  renderHist();
+  await refresh();
+}
+function steps(m, pct){
+  const o = m.options || {};
+  const all = [[!!o.url,'下載',3],[true,'讀取版面',8],[true,'存下圖片',12],[o.summary,'整理重點',20],[o.translate,'翻譯全文',30],[o.translate && o.layout_pdf,'產生 PDF',88],[true,'整理筆記',95]].filter(x => x[0]);
+  let now = -1; all.forEach((x,i) => { if (pct >= x[2]) now = i; });
+  return all.map((x,i) => `<li class="${i<now?'done':i===now?'now':''}"><span class="mk">${i<now?ic('check',11):''}</span>${x[1]}</li>`).join('');
+}
+async function refresh(){
+  const id = current; let j;
+  try { j = await api('/api/jobs/' + id); } catch(e){ if (id === current) { toast('找不到這篇論文，可能已被刪除'); showNew(); loadHist(); } return; }
+  if (id !== current) return;
+  const m = j.meta;
+  const [c, l] = state({...m, queue_pos: j.queue_pos, stopping: j.stopping, progress: j.status && j.queue_pos===0 ? j.status.percent : null});
+  $('jBadge').className = 'badge ' + c; $('jBadge').innerHTML = `<i class="dot ${c}"></i>${l}`;
+  $('jTitle').textContent = displayName(m);
+  const fo = FOLDERS.find(f => f.id === m.folder); $('jFolderN').textContent = fo ? fo.name : '未分類';
+  const other = showZh() ? (m.title_zh ? m.title : '') : (m.title_zh || m.title || '');
+  $('jSub').textContent = other && other !== displayName(m) ? other : '';
+  const chips = [];
+  if (m.pages) chips.push(`${m.pages} 頁`);
+  const mod = (S.models||[]).find(x => x.id === m.options?.model);
+  if (mod && mod.id) chips.push(mod.name.replace(/（.*$/, ''));
+  else if (m.options?.model) chips.push(m.options.model);
+  if (m.cost_usd != null) chips.push(`費用約 US$${m.cost_usd}`);
+  else if (BACKEND_SHORT[m.backend] && m.backend !== 'api') chips.push(isSub(m.backend) ? `使用${BACKEND_SHORT[m.backend]}額度` : `使用 ${BACKEND_SHORT[m.backend]}`);
+  if (m.model_switches && m.model_switches.length) {
+    const last = m.model_switches[m.model_switches.length - 1];
+    chips.push(`<span class="badge warn" title="${esc(m.model_switches.map(x => x.from + ' → ' + x.to + '：' + x.reason).join('\n'))}">部分段落改用 ${esc(last.to)}（原模型額度用完或太忙）</span>`);
+  }
+  if (m.finished) chips.push(`完成於 ${fmtDate(m.finished)}`);
+  if (m.retranslated) chips.push(`整篇重翻過 ${m.retranslated} 次`);
+  if (m.edited) chips.push(`段落重翻於 ${fmtDate(m.edited)}`);
+  if (m.missing_blocks) chips.push(`<span class="badge warn">${m.missing_blocks} 段未翻譯</span>`);
+  $('jMeta').innerHTML = chips.map(x => x.startsWith('<') ? x : `<span class="badge">${esc(x)}</span>`).join('');
+
+  const active = m.status==='running' || m.status==='queued';
+  const bad = m.status==='error' || m.status==='stopped';
+  $('progress').classList.toggle('hide', !active);
+  $('jErr').classList.toggle('hide', !bad);
+  $('jErr').className = 'card ' + (m.status==='stopped' ? 'stop-card' : 'warn-card') + (bad ? '' : ' hide');
+  $('result').classList.toggle('hide', m.status!=='done');
+  $('jActions').classList.toggle('hide', m.status!=='done');
+
+  if (m.status==='queued' && j.queue_pos) {
+    $('pStage').textContent = `排隊中，前面還有 ${j.queue_pos} 篇`; $('pPct').textContent = ''; $('pBar').style.width = '0%';
+    $('pSteps').innerHTML = steps(m, -1); $('pNote').textContent = '輪到時會自動開始，可以先去做別的事。';
+    $('pStopT').textContent = '取消排隊'; $('pStop').disabled = false;
+    clearTimeout(timer); timer = setTimeout(refresh, 3000); return;
+  }
+  $('pStopT').textContent = j.stopping ? '停止中…' : '停止'; $('pStop').disabled = !!j.stopping;
+  if (active) {
+    const s = j.status || {stage:'準備中', percent:0};
+    $('pStage').textContent = s.stage; $('pPct').textContent = s.percent + '%'; $('pBar').style.width = s.percent + '%';
+    $('pSteps').innerHTML = steps(m, s.percent);
+    // 同一步驟停太久時，告訴使用者工具還在等 AI 回應，不是當掉
+    const w = s.waited || 0, mins = Math.floor(w / 60);
+    const waitTxt = w >= 90 ? `這一步已經等了 ${mins} 分 ${w % 60} 秒。` + (w >= 240 ? 'AI 回應比平常慢（可能那個模型目前使用的人太多），連續兩次各等 5 分鐘都沒回應，會自動改用其他模型繼續。' : '長篇論文的這一步比較久，工具還在等 AI 回應。') : '';
+    $('pNote').textContent = (s.note ? '⚠ ' + s.note + ' ' : '') + (waitTxt || (s.note ? '' : '可以先去做別的事，完成後這頁會自動更新。'));
+    if (s.error) { $('jErrMsg').textContent = s.error; $('jErr').classList.remove('hide'); }
+    clearTimeout(timer);
+    if (!s.done) timer = setTimeout(refresh, 1500);
+    else timer = setTimeout(() => { loadHist(); refresh(); }, 300);
+    return;
+  }
+  if (m.status==='error') { $('jErrMsg').textContent = '處理時遇到問題：' + (m.error || '未知錯誤'); loadHist(); return; }
+  if (m.status==='stopped') { $('jErrMsg').textContent = '已停止：這篇論文在處理途中被停止（或工具被關掉）。按「重新處理」會從頭開始。'; loadHist(); return; }
+  renderResult(id, j, m);
+}
+
+function renderResult(id, j, m){
+  const r = j.result, f = j.files || {}, s = r.summary;
+  const base = `/files/${id}/`;
+  $('dlZip').href = `/api/jobs/${id}/zip`;
+  $('dlMd').href = base + 'notes.md?dl=1';
+  $('dlPdf').href = base + 'translated.pdf?dl=1'; $('dlPdf').classList.toggle('hide', !f['translated.pdf']);
+  $('dlSbs').href = base + 'side_by_side.pdf?dl=1'; $('dlSbs').classList.toggle('hide', !f['side_by_side.pdf']);
+  const batch = HIST.filter(x => m.batch && x.batch === m.batch), batchDone = batch.filter(x => x.status==='done').length;
+  $('dlBatch').classList.toggle('hide', batch.length < 2 || !batchDone);
+  if (batch.length >= 2) { $('dlBatch').href = `/api/batches/${m.batch}/zip`; $('batchN').textContent = `${batchDone}/${batch.length} 篇`; }
+
+  const hasZh = r.pages.some(p => p.some(b => b.zh));
+  BLOCKS = {}; r.pages.forEach(p => p.forEach(b => { BLOCKS[b.id] = b; }));
+  CAN_RT = hasZh;
+  PDFV = encodeURIComponent(m.edited || m.finished || '');
+  const miss = m.missing_blocks || 0;
+  $('rtMissing').classList.toggle('hide', !miss);
+  $('rtMissingN').textContent = miss ? `有 ${miss} 段沒翻到，只重翻這幾段，比整篇重翻省很多額度` : '';
+  // 閱讀放最前面：翻譯好就能直接看，不用先下載
+  const tabs = [];
+  tabs.push(['read', hasZh ? '對照閱讀' : '原文']);
+  if (f['translated.pdf'] || f['original.pdf']) tabs.push(['pdf','PDF 版面']);
+  if (s) tabs.push(['summary','重點摘要']);
+  $('tabs').innerHTML = tabs.map(([k,n,c]) => `<button data-k="${k}" onclick="tab('${k}')">${n}${c?` <span class="n">${c}</span>`:''}</button>`).join('');
+
+  // 重點摘要
+  if (s) {
+    const list = (a, cls='') => (a && a.length) ? `<ul class="${cls}">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">（無）</p>';
+    const block = (t, body, cls='') => `<div class="card ${cls}"><div class="sec-h">${t}</div>${body}</div>`;
+    const gl = s.glossary || [];
+    $('tab_summary').innerHTML = `
+      ${s.one_liner ? `<p class="lead">${esc(s.one_liner)}</p>` : ''}
+      <div class="sgrid">
+        ${block('研究問題', `<p>${esc(s.research_question)}</p>`)}
+        ${block('方法', `<p>${esc(s.method)}</p>`)}
+        ${block('主要發現', list(s.findings, 'findings'), 'full')}
+        ${block('貢獻', list(s.contributions))}
+        ${block('限制', list(s.limitations))}
+        ${(s.keywords||[]).length ? block('關鍵字', `<div class="chips">${s.keywords.map(x => `<span>${esc(x)}</span>`).join('')}</div>`, 'full') : ''}
+        ${gl.length ? `<div class="card full"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="sec-h" style="margin:0">名詞對照表 <span class="badge">${gl.length}</span></div>
+          <div class="search" style="width:220px"><span data-ic="search"></span><input type="search" placeholder="搜尋名詞" oninput="filterGloss(this.value)"></div></div>
+          <div style="overflow-x:auto"><table class="g" id="gloss"><thead><tr><th>英文</th><th>中文</th><th>說明</th></tr></thead><tbody>${gl.map(g => `<tr><td>${esc(g.en)}</td><td>${esc(g.zh)}</td><td>${esc(g.note)}</td></tr>`).join('')}</tbody></table></div>
+          <p class="muted hide" id="glossNone" style="font-size:14px;margin-top:8px">找不到符合的名詞</p></div>` : ''}
+      </div>`;
+  }
+
+  // 對照閱讀
+  const mode = hasZh ? (localStorage.getItem('readMode') || 'pair') : 'en';
+  const modes = [['pair','中英對照'],['zh','只看中文'],['en','只看原文']];
+  $('tab_read').innerHTML = `<div class="rbar">
+      ${hasZh ? `<div class="seg" id="modeSeg">${modes.map(([k,n]) => `<button data-m="${k}" class="${k===mode?'on':''}" onclick="setMode('${k}')">${n}</button>`).join('')}</div>` : ''}
+      <div class="seg"><button onclick="fontStep(-1)" aria-label="字變小">A−</button><button onclick="fontStep(1)" aria-label="字變大">A＋</button></div>
+      <div class="seg" id="spSeg" title="中文字距與行距">${Object.entries(SPACING).map(([k,v]) => `<button data-sp="${k}" onclick="setSpacing('${k}')">${v.name}</button>`).join('')}</div>
+      <span class="sp"></span>
+      <select id="pgJump" onchange="jumpPage(this.value)" aria-label="跳到頁碼"><option value="">跳到頁碼</option>${r.pages.map((_,i) => `<option value="${i}">第 ${i+1} 頁</option>`).join('')}</select>
+    </div>
+    <div class="reader mode-${mode}" id="reader">` +
+    r.pages.map((p,i) => `<div class="pg" id="pg-${i}">第 ${i+1} 頁</div>` +
+      pageHtml(p)
+    ).join('') + `</div>`;
+  applyFont();
+
+  // PDF
+  const docs = [['translated.pdf','中文版面'],['side_by_side.pdf','左右對照'],['original.pdf','原文']].filter(([k]) => f[k]);
+  $('tab_pdf').innerHTML = docs.length ? `<div class="pdfbar"><div class="seg" id="pdfSeg">${docs.map(([k,n],i) => `<button data-f="${k}" class="${i?'':'on'}" onclick="showPdf('${k}')">${n}</button>`).join('')}</div>
+      <span class="sp"></span><a class="btn ghost" id="pdfOpen" target="_blank" rel="noopener">${ic('ext',14)} 在新分頁開啟</a></div>
+      <iframe class="pdf" id="pdfFrame" title="PDF 預覽"></iframe>` : '';
+  if (docs.length) {
+    // 要記得目前看的是哪一份 PDF：重翻段落後重新整理時，還停在同一份
+    const keep = tabState.id === id && pdfState.id === id && docs.some(d => d[0] === pdfState.k) ? pdfState.k : docs[0][0];
+    document.querySelectorAll('#pdfSeg button').forEach(b => b.classList.toggle('on', b.dataset.f === keep));
+    $('pdfFrame').dataset.base = base; $('pdfOpen').href = base + keep + '?v=' + PDFV; $('pdfFrame').dataset.pending = keep;
+    pdfState = {id, k: keep};
+  }
+
+  paintIcons($('result'));
+  // 同一篇保留目前分頁；換一篇時打開你上次習慣看的分頁，第一次用則從對照閱讀開始
+  const has = k => tabs.some(t => t[0] === k);
+  const last = localStorage.getItem('lastTab');
+  WANT_TAB = tabState.id === id ? tabState.k : last;
+  tab(tabState.id === id && has(tabState.k) ? tabState.k : has(last) ? last : tabs[0][0], true);
+  loadImages(id, r);
+}
+
+// ---- 表格：對照閱讀裡把表格的格子用文字排回表格（不是截圖，可以複製，也可以重翻每一格）
+function pageHtml(p){
+  const vis = p.filter(b => b.kind!=='skip' || b.text.length>40);
+  let html = '';
+  for (let i = 0; i < vis.length;) {
+    if (vis[i].kind !== 'cell') { html += pairHtml(vis[i]); i++; continue; }
+    const key = vis[i].table || '', cells = [];
+    while (i < vis.length && vis[i].kind === 'cell' && (vis[i].table || '') === key) cells.push(vis[i++]);
+    html += tableHtml(cells);
+  }
+  return html;
+}
+function tableHtml(cells){
+  let rowOf, colOf;
+  if (cells.every(c => c.row >= 0 && c.col >= 0)) { rowOf = c => c.row; colOf = c => c.col; }
+  else {
+    // 舊版的翻譯結果沒有記錄列、欄：依格子的位置推算
+    const sizes = cells.map(c => c.size || 9).sort((a, b) => a - b), tol = sizes[sizes.length >> 1] * 0.6;
+    const ys = [...new Set(cells.map(c => c.bbox[1]))].sort((a, b) => a - b), rs = [];
+    ys.forEach(y => { if (!rs.length || y - rs[rs.length - 1] > tol) rs.push(y); });
+    rowOf = c => rs.filter(y => y <= c.bbox[1] + 0.01).length - 1;
+    // 欄的起點：至少兩格左邊對齊的位置（靠右對齊的數字不會多出一欄），再加上最左邊
+    const cnt = {}; cells.forEach(c => { const k = Math.round(c.bbox[0] / 4); cnt[k] = (cnt[k] || 0) + 1; });
+    const xs = Object.entries(cnt).filter(([, n]) => n >= 2).map(([k]) => k * 4 - 2);
+    xs.push(Math.min(...cells.map(c => c.bbox[0])) - 1); xs.sort((a, b) => a - b);
+    colOf = c => Math.max(0, xs.filter(x => x <= (c.bbox[0] + c.bbox[2]) / 2).length - 1);
+  }
+  const rows = [...new Set(cells.map(rowOf))].sort((a, b) => a - b), cols = [...new Set(cells.map(colOf))].sort((a, b) => a - b);
+  const grid = rows.map(() => cols.map(() => []));
+  cells.forEach(c => grid[rows.indexOf(rowOf(c))][cols.indexOf(colOf(c))].push(c));
+  return '<div class="tblwrap"><table class="rtbl">' + grid.map(r => '<tr>' + r.map(cs =>
+    `<td${cs.length && cs.every(c => c.bold) ? ' class="b"' : ''}>${cs.map(cellHtml).join('')}</td>`).join('') + '</tr>').join('') + '</table></div>';
+}
+function cellHtml(b){
+  const miss = isMissing(b);
+  const btn = CAN_RT && (b.zh || miss) ? `<button class="rt" onclick="openRt('${b.id}')" title="重新翻譯這一格" aria-label="重新翻譯這一格">${ic('refresh',12)}</button>` : '';
+  return `<div class="cx${b.zh ? '' : miss ? ' missing' : ' nozh'}" id="blk-${b.id}"><div class="c-en">${esc(b.text)}</div>${b.zh ? `<div class="c-zh">${esc(b.zh)}</div>` : ''}${btn}</div>`;
+}
+const blockHtml = b => b.kind === 'cell' ? cellHtml(b) : pairHtml(b);
+
+// ---- 論文裡的圖片：對照閱讀裡放在原本的位置，另外有「圖片」分頁可以一張張下載
+const IMG_CACHE = {};
+let WANT_TAB = '';
+const figId = f => 'fig-' + f.replace(/\.png$/, '');
+const figHtml = (im, base) => `<figure class="fig" id="${figId(im.file)}"><a href="${base}${im.file}" target="_blank" rel="noopener" title="在新分頁開啟原尺寸"><img loading="lazy" src="${base}${im.file}" alt="${esc(im.caption)}"></a><figcaption>${im.caption ? '' : `第 ${im.page + 1} 頁的圖片　`}<a href="${base}${im.file}?dl=1">下載這張圖</a></figcaption></figure>`;
+async function loadImages(id, r){
+  let imgs = IMG_CACHE[id];
+  if (!imgs) {
+    try { imgs = (await api(`/api/jobs/${id}/images`)).images || []; } catch(e) { imgs = []; }
+    IMG_CACHE[id] = imgs;
+  }
+  if (id !== current || !$('reader')) return;
+  const base = `/files/${id}/images/`;
+  $('dlImg').classList.toggle('hide', !imgs.length);
+  $('dlImg').href = `/api/jobs/${id}/images.zip`; $('imgN').textContent = imgs.length;
+  if (imgs.length && !document.querySelector('#tabs [data-k=img]'))
+    $('tabs').insertAdjacentHTML('beforeend', `<button data-k="img" onclick="tab('img')">圖片 <span class="n">${imgs.length}</span></button>`);
+  $('tab_img').innerHTML = !imgs.length ? '' :
+    `<div class="row" style="margin-bottom:14px;flex-wrap:wrap"><span class="muted" style="font-size:14px">論文裡的 ${imgs.length} 張圖片、圖表。表格不在這裡，會在「對照閱讀」裡排成文字表格。</span><span class="sp"></span><a class="btn" href="/api/jobs/${id}/images.zip">${ic('download',14)} 全部下載（ZIP）</a></div>
+    <div class="gal">` + imgs.map(im => `<div class="card"><a href="${base}${im.file}" target="_blank" rel="noopener" title="在新分頁開啟原尺寸"><img loading="lazy" src="${base}${im.file}" alt="${esc(im.caption)}"></a>
+      <p>${esc(im.caption || `第 ${im.page + 1} 頁的圖片`)}</p>
+      <div class="row"><a class="btn" href="${base}${im.file}?dl=1">${ic('download',14)} 下載</a><button onclick="jumpImg('${im.file}')">在對照閱讀中查看</button></div></div>`).join('') + '</div>';
+  // 對照閱讀：插在圖片上方最近的那一段後面（同一頁、左右有重疊）
+  document.querySelectorAll('#reader .fig').forEach(e => e.remove());
+  // 只放圖說是 Figure / Fig. / 圖 開頭的圖（沒有圖說的、期刊廣告等不放進對照閱讀，「圖片」分頁仍可看到）
+  const isFig = im => /^\s*(fig(ure)?s?\b|圖)/i.test(im.caption || '');
+  imgs.filter(isFig).sort((a, b) => b.page - a.page || b.bbox[1] - a.bbox[1]).forEach(im => {
+    let anchor = $('pg-' + im.page); if (!anchor) return;
+    for (const b of r.pages[im.page] || []) {
+      const el = $('blk-' + b.id); if (!el) continue;
+      const [x0, , x1, y1] = b.bbox;
+      if (y1 <= im.bbox[1] + 4 && x1 > im.bbox[0] && x0 < im.bbox[2]) anchor = el.closest('.tblwrap') || el;
+    }
+    anchor.insertAdjacentHTML('afterend', figHtml(im, base));
+  });
+  if (WANT_TAB === 'img' && imgs.length) tab('img', true);
+  else document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.k === tabState.k));
+}
+function jumpImg(f){ tab('read'); const el = $(figId(f)); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); }
+function tab(k, auto){
+  tabState = {id: current, k};
+  if (!auto) localStorage.setItem('lastTab', k);
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('hide', t.id !== 'tab_'+k));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  // PDF 很大，切到這一頁才載入
+  const fr = $('pdfFrame'); if (k === 'pdf' && fr && fr.dataset.pending) { fr.src = fr.dataset.base + fr.dataset.pending + '?v=' + PDFV; delete fr.dataset.pending; }
+}
+function showPdf(k){
+  const fr = $('pdfFrame'); fr.src = fr.dataset.base + k + '?v=' + PDFV; $('pdfOpen').href = fr.dataset.base + k + '?v=' + PDFV;
+  delete fr.dataset.pending; pdfState = {id: current, k};
+  document.querySelectorAll('#pdfSeg button').forEach(b => b.classList.toggle('on', b.dataset.f === k));
+}
+
+// ---- 逐段重新翻譯
+const isMissing = b => !b.zh && (b.translate === true || (b.translate === undefined && !['skip','ref'].includes(b.kind)));
+function pairHtml(b){
+  const miss = isMissing(b);
+  const cls = `pair ${b.kind}${b.zh ? '' : miss ? ' missing' : ' solo'}`;
+  const btn = CAN_RT ? `<button class="rt" onclick="openRt('${b.id}')" title="${b.zh ? '重新翻譯這一段' : '翻譯這一段'}" aria-label="重新翻譯這一段">${ic('refresh',14)}</button>` : '';
+  return `<div class="${cls}" id="blk-${b.id}"><div class="en">${esc(b.text)}</div><div class="zh">${esc(b.zh)}</div>${btn}</div>`;
+}
+const RT_CHIPS = ['這段被切斷了，請和上下文一起理解', '翻得太生硬，請更通順自然', '有漏譯，請完整翻譯每一句', '專有名詞保留英文原文'];
+let rtIds = [];
+function openRt(id){
+  const b = BLOCKS[id]; if (!b) return;
+  rtIds = [id];
+  $('rtTitle').textContent = b.zh ? '重新翻譯這一段' : '翻譯這一段';
+  $('rtSrc').textContent = b.text;
+  $('rtOld').textContent = b.zh ? '目前譯文：' + b.zh : '';
+  $('rtOld').classList.toggle('hide', !b.zh);
+  $('rtNote').value = '';
+  $('rtChips').innerHTML = RT_CHIPS.map(t => `<button type="button" onclick="addNote(this.textContent)">${esc(t)}</button>`).join('');
+  const model = ((S.models||[]).find(x => x.id === S.model) || {}).name || '';
+  $('rtHint').textContent = `會用目前設定的模型（${model.replace(/（.*$/, '')}）重翻，大約 10 到 40 秒，完成後中文 PDF 和筆記也會一起更新。`;
+  $('rtMsg').textContent = '';
+  $('rtGo').disabled = false;
+  $('rtDlg').showModal();
+}
+function addNote(t){ const n = $('rtNote'); n.value = n.value ? n.value.replace(/[，。\s]*$/, '') + '；' + t : t; n.focus(); }
+async function doRetranslate(){
+  const ids = rtIds.slice(), note = $('rtNote').value.trim(), jid = current;
+  $('rtGo').disabled = true; $('rtMsg').className = 'muted'; $('rtMsg').innerHTML = '<span class="spin"></span> 翻譯中…';
+  ids.forEach(i => $('blk-' + i)?.classList.add('busy'));
+  try {
+    const j = await api(`/api/jobs/${jid}/retranslate_blocks`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids, note})});
+    $('rtDlg').close();
+    afterRetranslate(jid, j);
+  } catch(e){
+    $('rtMsg').className = 'err'; $('rtMsg').textContent = e.message; $('rtGo').disabled = false;
+  }
+  ids.forEach(i => $('blk-' + i)?.classList.remove('busy'));
+}
+function afterRetranslate(jid, j){
+  if (jid !== current) { toast('重新翻譯完成'); return; }
+  const n = Object.keys(j.updated || {}).length;
+  for (const [i, zh] of Object.entries(j.updated || {})) {
+    if (BLOCKS[i]) { BLOCKS[i].zh = zh; BLOCKS[i].translate = true; }
+    const el = $('blk-' + i);
+    if (el) { el.outerHTML = blockHtml(BLOCKS[i]); const nel = $('blk-' + i); nel.classList.add('fresh'); }
+  }
+  if (j.warning) toast(j.warning);
+  if (j.switched) toast(j.switched);
+  else toast(n ? `已重新翻譯 ${n} 段` + (j.failed && j.failed.length ? `，${j.failed.length} 段失敗` : '') + '，PDF 已更新' : '這次沒有翻出新的內容，請再試一次');
+  // 重新載入一次結果，讓 PDF、筆記、狀態燈號都是最新的（閱讀位置不會跳）
+  const sc = $('main').scrollTop, ids = Object.keys(j.updated || {});
+  refresh().then(() => { $('main').scrollTop = sc; ids.forEach(i => $('blk-' + i)?.classList.add('fresh')); });
+  loadHist();
+}
+function hintBlock(){
+  $('rtMenu').classList.remove('open');
+  tab('read');
+  toast('把滑鼠移到想重翻的段落上，按右邊出現的 ↻');
+}
+async function retranslateMissing(){
+  $('rtMenu').classList.remove('open');
+  const jid = current;
+  toast('正在翻譯沒翻到的段落，請稍候…');
+  document.querySelectorAll('.pair.missing, .cx.missing').forEach(el => el.classList.add('busy'));
+  try {
+    const j = await api(`/api/jobs/${jid}/retranslate_blocks`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({missing: true})});
+    afterRetranslate(jid, j);
+  } catch(e){ toast(e.message); document.querySelectorAll('.pair.missing, .cx.missing').forEach(el => el.classList.remove('busy')); }
+}
+async function retranslate(){
+  $('rtMenu').classList.remove('open');
+  const model = ((S.models||[]).find(x => x.id === S.model) || {}).name || S.model;
+  const ok = await confirmBox('整篇重新翻譯？',
+    `• 用最新版的程式重新分析版面，再整篇重新翻譯\n• 使用目前設定的模型：${model}\n• 會再用掉一次完整翻譯的額度\n• 完成後取代原本的結果（包含你重翻過的段落）\n\n只有幾段翻得不好的話，用「重翻某幾段」比較省。`, '整篇重翻', false);
+  if (!ok) return;
+  try { await api('/api/jobs/' + current + '/retry', {method:'POST'}); await loadHist(); refresh(); } catch(e){ toast(e.message); }
+}
+async function stopJob(){
+  const queued = $('pStopT').textContent === '取消排隊';
+  const ok = await confirmBox(queued ? '取消排隊？' : '停止處理這篇？',
+    queued ? '這篇會移出佇列，之後可以按「重新處理」再排回去。' : '會等目前這一小段翻完再停下來，避免浪費已經用掉的額度。', queued ? '取消排隊' : '停止');
+  if (!ok) return;
+  try { await api('/api/jobs/' + current + '/stop', {method:'POST'}); await loadHist(); refresh(); } catch(e){ toast(e.message); }
+}
+function filterGloss(q){
+  q = q.trim().toLowerCase(); let n = 0;
+  document.querySelectorAll('#gloss tbody tr').forEach(tr => { const hit = !q || tr.textContent.toLowerCase().includes(q); tr.classList.toggle('hide', !hit); n += hit; });
+  $('glossNone').classList.toggle('hide', n > 0);
+}
+function setMode(k){
+  localStorage.setItem('readMode', k);
+  const r = $('reader'); r.classList.remove('mode-pair','mode-zh','mode-en'); r.classList.add('mode-' + k);
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === k));
+}
+const SPACING = { tight:{name:'緊密', track:'-0.04em', lh:1.65}, normal:{name:'適中', track:'-0.02em', lh:1.75}, loose:{name:'寬鬆', track:'0em', lh:1.9} };
+function setSpacing(k){ localStorage.setItem('spacing', k); applyFont(); }
+function applyFont(){
+  const st = document.documentElement.style, sp = SPACING[localStorage.getItem('spacing')] ? localStorage.getItem('spacing') : 'normal';
+  st.setProperty('--read', (+localStorage.getItem('readSize') || 15.5) + 'px');
+  st.setProperty('--zh-track', SPACING[sp].track); st.setProperty('--zh-lh', SPACING[sp].lh);
+  document.querySelectorAll('#spSeg button').forEach(b => b.classList.toggle('on', b.dataset.sp === sp));
+}
+function fontStep(d){ const v = Math.min(22, Math.max(13, (+localStorage.getItem('readSize') || 15.5) + d)); localStorage.setItem('readSize', v); applyFont(); }
+function jumpPage(i){ if (i === '') return; $('pg-' + i).scrollIntoView({behavior:'smooth'}); $('pgJump').value = ''; }
+
+// ---- download menu
+function toggleDd(e, id='dlMenu'){
+  e.stopPropagation();
+  document.querySelectorAll('.dd').forEach(d => { if (d.id !== id) d.classList.remove('open'); });
+  $(id).classList.toggle('open');
+}
+document.addEventListener('click', e => { document.querySelectorAll('.dd').forEach(d => { if (!e.target.closest('#' + d.id + ' .dd-m') || e.target.closest('a')) d.classList.remove('open'); }); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.dd').forEach(d => d.classList.remove('open')); });
+
+
+// ---- actions
+async function delJob(isCancel){
+  const ok = await confirmBox(isCancel ? '取消排隊？' : '刪除這篇論文？', isCancel ? '這篇論文會從佇列和清單移除。' : '這篇論文的所有整理結果（PDF、筆記）都會被刪除，無法復原。', isCancel ? '取消排隊' : '刪除');
+  if (!ok) return;
+  try { await api('/api/jobs/' + current, {method:'DELETE'}); toast(isCancel ? '已取消排隊' : '已刪除'); showNew(); loadHist(); }
+  catch(e){ toast(e.message); }
+}
+async function retryJob(){ try { await api('/api/jobs/' + current + '/retry', {method:'POST'}); await loadHist(); refresh(); } catch(e){ toast(e.message); } }
+
+paintIcons(); paintZh(); syncOpts(); updateGo(); applyFont();
+loadSettings().catch(e => toast('讀取設定失敗：' + e.message));
+loadHist().catch(e => toast('讀取清單失敗：' + e.message));
+
+// 告訴本機程式「這個視窗還開著」；所有視窗都關掉後，程式會自動結束
+(() => {
+  const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const ping = () => fetch('/api/alive', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                          body: JSON.stringify({id})}).catch(() => {});
+  ping(); setInterval(ping, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+  addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', JSON.stringify({id})));
+  // 還有論文在處理時，關掉視窗會中斷工作：先讓瀏覽器問一下，避免誤關
+  addEventListener('beforeunload', e => {
+    if (HIST.some(x => x.status === 'running' || x.status === 'queued')) { e.preventDefault(); e.returnValue = ''; }
+  });
+})();
+</script>
+</body>
+</html>
