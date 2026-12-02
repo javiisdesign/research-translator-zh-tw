@@ -333,13 +333,23 @@ def check_backend(backend: str, key: str | None, model: str) -> tuple[bool, str]
         return False, "請先填入 API 金鑰"
     if backend in KEYED and not model:
         return False, "請選擇模型"
+    e = probe_model(backend, key, model)
+    return (True, "連線成功") if e is None else (False, str(e))
+
+
+def probe_model(backend: str, key: str | None, model: str) -> Exception | None:
+    """用很短的一句話試用一個模型：能用回傳 None，不能用回傳錯誤。
+    不重試、最多等 1 分鐘，也不自動換模型，才能正確判斷「這一個」模型能不能用。"""
+    providers.quick_mode(True)
     try:
-        Translator(key, model, backend)._call('回傳 {"ok": "好"}', {
+        Translator(key, model, backend)._call_once('回傳 {"ok": "好"}', {
             "type": "object", "properties": {"ok": {"type": "string"}},
-            "required": ["ok"], "additionalProperties": False})
-        return True, "連線成功"
+            "required": ["ok"], "additionalProperties": False}, 1024, "low", model)
+        return None
     except Exception as e:
-        return False, str(e)
+        return e
+    finally:
+        providers.quick_mode(False)
 
 
 def list_models(backend: str, key: str | None) -> list[dict]:

@@ -21,16 +21,43 @@ echo "  程式位置：$HERE"
 echo
 
 # [1/4] 找 Python 3.11 以上（不用系統內建的 /usr/bin/python3：版本太舊，沒裝開發工具時還會跳出安裝視窗）
-PY=""
-for c in python3.13 python3.12 python3.11 python3.14 python3; do
-  p="$(command -v "$c" 2>/dev/null)" || continue
-  [ "$p" = "/usr/bin/python3" ] && continue
-  if "$p" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
-    PY="$p"; break
-  fi
-done
+find_py() {
+  hash -r
+  PY=""
+  for c in python3.13 python3.12 python3.11 python3.14 python3; do
+    p="$(command -v "$c" 2>/dev/null)" || continue
+    [ "$p" = "/usr/bin/python3" ] && continue
+    if "$p" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+      PY="$p"; return
+    fi
+  done
+}
+find_py
 if [ -z "$PY" ]; then
-  echo "  [錯誤] 找不到 Python 3.11 以上的版本。(Python 3.11+ was not found.)"
+  # 沒有的話：下載 python.org 官方的 Python 3.13 安裝程式並打開
+  echo "  [1/4] 這台 Mac 還沒有 Python 3.11 以上，正在下載 Python 3.13 官方安裝程式…"
+  echo "        (Python not found. Downloading the official Python 3.13 installer...)"
+  PKG=""
+  for v in $(curl -fsSL https://www.python.org/ftp/python/ | grep -o '3\.13\.[0-9]*/' | tr -d / | sort -u -t. -k3 -rn); do
+    u="https://www.python.org/ftp/python/$v/python-$v-macos11.pkg"
+    if curl -fsIL "$u" >/dev/null 2>&1; then
+      PKG="$(mktemp -d)/python-$v-macos11.pkg"
+      curl -fL --progress-bar -o "$PKG" "$u" || PKG=""
+      break
+    fi
+  done
+  if [ -n "$PKG" ]; then
+    open "$PKG"
+    echo
+    echo "  已經打開 Python 安裝程式：請依畫面按「繼續」「同意」「安裝」，並輸入這台 Mac 的密碼。"
+    echo "  安裝完成後（出現「安裝成功」），回到這個視窗按任意鍵繼續。"
+    read -n 1 -s -r
+    echo
+    find_py
+  fi
+fi
+if [ -z "$PY" ]; then
+  echo "  [錯誤] 沒辦法自動安裝 Python。(Could not install Python automatically.)"
   echo "   請到 https://www.python.org/downloads/macos/ 下載「macOS 64-bit universal2 installer」安裝，"
   echo "   裝好後再雙擊一次這個檔案。瀏覽器會自動打開下載頁面。"
   open "https://www.python.org/downloads/macos/"

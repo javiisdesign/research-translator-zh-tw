@@ -75,7 +75,7 @@ DATA = BASE / "data"
 JOBS = DATA / "jobs"
 CONFIG = DATA / "config.json"
 JOBS.mkdir(parents=True, exist_ok=True)
-VERSION = "0.13.0"
+VERSION = "1.0.0"
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
@@ -254,19 +254,26 @@ def test_models(b):
         cands = [body["model"]]
     else:
         try:
-            cands = [m["id"] for m in models_of(b, key) if m["id"] not in bad][:8]
+            cands = [m["id"] for m in models_of(b, key) if m["id"] not in bad][:12]
         except Exception as e:
             return jsonify(message=str(e)), 400
     tried = []
     for m in cands:
-        ok, msg = tr.check_backend(b, key, m)
-        if ok:
+        e = tr.probe_model(b, key, m)
+        if e is None:
             bad.pop(m, None)
             return jsonify(ok=True, model=m, tried=tried, bad=list(bad))
-        if "不能使用這個模型" not in msg:  # 金鑰、網路、暫時的用量上限等問題，換模型也沒用
+        msg = str(e)
+        if isinstance(e, providers.ModelUnavailable):
+            # 這個帳號（常見是免費額度）不能用這個模型：記下來，清單上標示
+            bad[m] = msg
+            tried.append({"model": m, "message": msg, "kind": "bad"})
+        elif isinstance(e, providers.ModelBusy) or (isinstance(e, providers.QuotaError) and not e.billing):
+            # 模型太忙、或這個模型今天的額度用完：只是暫時的，換下一個試
+            tried.append({"model": m, "message": msg, "kind": "busy"})
+        else:
+            # 金鑰無效、帳戶沒錢、網路等問題，換模型也沒用
             return jsonify(ok=False, message=msg, tried=tried, bad=list(bad)), 400
-        bad[m] = msg
-        tried.append({"model": m, "message": msg})
     return jsonify(ok=False, message=(tried[-1]["message"] if tried else "沒有可以用的模型"),
                    tried=tried, bad=list(bad)), 400
 
@@ -1052,12 +1059,14 @@ def retry_job(jid):
         return jsonify(ok=True)
     if not meta["options"].get("url") and not (d / "original.pdf").exists():
         return jsonify(message="找不到原始 PDF，請重新上傳"), 400
-    if meta["status"] == "done":
-        # 重新翻譯：改用目前設定的翻譯方式與模型，版面會用最新的程式重新分析
+    body = request.get_json(silent=True) or {}
+    if meta["status"] == "done" or body.get("current"):
+        # 重新翻譯，或出錯後「換模型重新處理」：改用目前設定的翻譯方式與模型，版面會用最新的程式重新分析
         cfg = load_config()
         meta["options"]["backend"] = backend()
         meta["options"]["model"] = model_for(backend(), cfg)
-        meta["retranslated"] = meta.get("retranslated", 0) + 1
+        if meta["status"] == "done":
+            meta["retranslated"] = meta.get("retranslated", 0) + 1
         ok, why = ready()
         if not ok:
             return jsonify(message=why), 400

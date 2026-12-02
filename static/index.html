@@ -565,7 +565,8 @@ dialog::backdrop{background:rgba(10,10,12,.4);backdrop-filter:blur(4px)}
 
       <div id="jErr" class="card err-card hide">
         <p class="msg" id="jErrMsg"></p>
-        <div class="row"><button class="primary" onclick="retryJob()"><span data-ic="refresh"></span>重新處理</button><button class="ghost danger" onclick="delJob()"><span data-ic="trash"></span>刪除</button></div>
+        <p class="hint" id="jErrTip" style="margin:8px 0 12px"></p>
+        <div class="row"><button class="primary" onclick="retryJob(true)"><span data-ic="refresh"></span>用目前設定重新處理</button><button onclick="openSettings()"><span data-ic="sliders"></span>換模型（設定）</button><button class="ghost danger" onclick="delJob()"><span data-ic="trash"></span>刪除</button></div>
       </div>
 
       <div id="result" class="hide">
@@ -804,16 +805,24 @@ async function loadModels(fromKey){
 }
 async function autoPick(){
   const b = pickedBackend();
-  $('modelTest').innerHTML = '<span class="spin"></span> 正在幫你找這個帳號可以用的模型（逐一試用，約 10 到 60 秒）…'; $('modelTest').className = 'hint';
+  $('modelTest').innerHTML = '<span class="spin"></span> 正在幫你找這個帳號可以用的模型（逐一試用，約 10 秒到 2 分鐘）…'; $('modelTest').className = 'hint';
   try {
     const r = await api(`/api/models/${b}/test`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key:$('keyIn').value.trim()})});
     const lst = await api(`/api/models/${b}` + keyQ());
     fillModels($('modelDefault'), lst.models, r.model);
-    $('modelTest').innerHTML = `<span style="color:var(--ok)">✓ 已選好可以用的模型：<b>${esc(r.model)}</b></span>` +
-      (r.tried.length ? `　略過 ${r.tried.length} 個你的帳號不能用的模型（清單上已標示）` : '');
+    $('modelTest').innerHTML = `<span style="color:var(--ok)">✓ 已選好可以用的模型：<b>${esc(r.model)}</b></span>` + skipped(r.tried);
   } catch(e) {
-    $('modelTest').innerHTML = `<span class="err">找不到可以用的模型：${esc(e.message)}</span>`;
+    $('modelTest').innerHTML = `<span class="err">找不到可以用的模型：${esc(e.message)}</span>` +
+      ` <button onclick="autoPick()" style="padding:2px 10px;font-size:12.5px">再找一次</button>`;
   }
+}
+// 自動找模型時略過了哪些：帳號不能用的（清單上會標示）、暫時太忙或今天額度用完的
+function skipped(tried){
+  const bad = (tried||[]).filter(t => t.kind === 'bad').length, busy = (tried||[]).filter(t => t.kind === 'busy').length;
+  const parts = [];
+  if (bad) parts.push(`${bad} 個你的帳號不能用的模型（清單上已標示）`);
+  if (busy) parts.push(`${busy} 個暫時太忙或今天額度已用完的模型`);
+  return parts.length ? '　略過 ' + parts.join('、') : '';
 }
 async function testModel(){
   const b = pickedBackend(), m = $('modelDefault').value;
@@ -1324,14 +1333,14 @@ async function refresh(){
     const w = s.waited || 0, mins = Math.floor(w / 60);
     const waitTxt = w >= 90 ? `這一步已經等了 ${mins} 分 ${w % 60} 秒。` + (w >= 240 ? 'AI 回應比平常慢（可能那個模型目前使用的人太多），連續兩次各等 5 分鐘都沒回應，會自動改用其他模型繼續。' : '長篇論文的這一步比較久，工具還在等 AI 回應。') : '';
     $('pNote').textContent = (s.note ? '⚠ ' + s.note + ' ' : '') + (waitTxt || (s.note ? '' : '可以先去做別的事，完成後這頁會自動更新。'));
-    if (s.error) { $('jErrMsg').textContent = s.error; $('jErr').classList.remove('hide'); }
+    if (s.error) { $('jErrMsg').textContent = s.error; errTip(m); $('jErr').classList.remove('hide'); }
     clearTimeout(timer);
     if (!s.done) timer = setTimeout(refresh, 1500);
     else timer = setTimeout(() => { loadHist(); refresh(); }, 300);
     return;
   }
-  if (m.status==='error') { $('jErrMsg').textContent = '處理時遇到問題：' + (m.error || '未知錯誤'); loadHist(); return; }
-  if (m.status==='stopped') { $('jErrMsg').textContent = '已停止：這篇論文在處理途中被停止（或工具被關掉）。按「重新處理」會從頭開始。'; loadHist(); return; }
+  if (m.status==='error') { $('jErrMsg').textContent = '處理時遇到問題：' + (m.error || '未知錯誤'); errTip(m); loadHist(); return; }
+  if (m.status==='stopped') { $('jErrMsg').textContent = '已停止：這篇論文在處理途中被停止（或工具被關掉）。按「重新處理」會從頭開始。'; $('jErrTip').textContent = ''; loadHist(); return; }
   renderResult(id, j, m);
 }
 
@@ -1635,7 +1644,13 @@ async function delJob(isCancel){
   try { await api('/api/jobs/' + current, {method:'DELETE'}); toast(isCancel ? '已取消排隊' : '已刪除'); showNew(); loadHist(); }
   catch(e){ toast(e.message); }
 }
-async function retryJob(){ try { await api('/api/jobs/' + current + '/retry', {method:'POST'}); await loadHist(); refresh(); } catch(e){ toast(e.message); } }
+async function retryJob(cur){ try { await api('/api/jobs/' + current + '/retry', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({current: !!cur})}); await loadHist(); refresh(); } catch(e){ toast(e.message); } }
+// 翻譯出錯時：提醒可以換個模型（或翻譯方式）再做一次
+function errTip(m){
+  const o = (m && m.options) || {}, used = (BACKEND_SHORT[o.backend] || '') + (o.model ? '・' + o.model : '');
+  $('jErrTip').innerHTML = '💡 <b>建議換個模型再試一次</b>：按「換模型（設定）」選別的模型或翻譯方式並儲存，再按「用目前設定重新處理」。' +
+    '也可以先「刪除」這篇，換好模型後重新加入。' + (used ? `<br>這次用的是：${esc(used)}` : '');
+}
 
 paintIcons(); paintZh(); syncOpts(); updateGo(); applyFont();
 loadSettings().catch(e => toast('讀取設定失敗：' + e.message));

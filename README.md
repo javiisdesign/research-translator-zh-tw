@@ -2,10 +2,10 @@
 
 **把英文論文丟進來，幾分鐘後得到：重點摘要、中英對照閱讀、保留原本版面的中文 PDF。**
 
-[![下載 Windows 版](https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20%E7%89%88-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/javiisdesign/research-translator-zh-tw/releases/download/v0.13.0/research-translator-zh-tw_v0.13.0_windows.zip)
-[![下載 Mac 版](https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Mac%20%E7%89%88%EF%BC%88%E6%B8%AC%E8%A9%A6%E4%B8%AD%EF%BC%89-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/javiisdesign/research-translator-zh-tw/releases/download/v0.13.0/research-translator-zh-tw_v0.13.0_mac.zip)
+[![下載 Windows 版](https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20%E7%89%88-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/javiisdesign/research-translator-zh-tw/releases/download/v1.0.0/research-translator-zh-tw_v1.0.0_windows.zip)
+[![下載 Mac 版](https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Mac%20%E7%89%88-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/javiisdesign/research-translator-zh-tw/releases/download/v1.0.0/research-translator-zh-tw_v1.0.0_mac.zip)
 
-支援 Windows 10 / 11、macOS 12 以上 ・ 需要 Python 3.11 以上 ・ [所有版本](../../releases) ・ author: Javiis & claude code
+支援 Windows 10 / 11、macOS 12 以上 ・ [所有版本](../../releases) ・ author: Javiis & claude code
 
 ---
 
@@ -20,23 +20,19 @@
 
 ---
 
-## 🚀 三步驟開始使用
+## 🚀 兩步驟開始使用
 
-**1. 安裝 Python 3.11 以上**（已經有就跳過）
-
-- Windows：到 [python.org](https://www.python.org/downloads/) 下載，安裝第一個畫面**勾選「Add python.exe to PATH」**
-- Mac：到 [python.org](https://www.python.org/downloads/macos/) 下載「macOS 64-bit universal2 installer」（Mac 內建的 Python 太舊）
-
-**2. 下載上面的 ZIP，解壓縮後雙擊安裝檔**
+**1. 下載上面的 ZIP，解壓縮後雙擊安裝檔**
 
 - Windows：雙擊 **`啟動.bat`**
 - Mac：雙擊 **`啟動.command`**
 
-會自動安裝需要的套件（約 1 到 5 分鐘），完成後會打開資料夾，並選取藍底「譯」字的「開啟論文翻譯工具」。
+會自動準備好所有需要的東西（約 3 到 10 分鐘），完成後會打開資料夾，並選取藍底「譯」字的「開啟論文翻譯工具」。
 
-> **Mac 出現「無法打開」或「Apple 無法驗證」**：到「系統設定 → 隱私權與安全性」，拉到下面按「**強制打開**」。只需要做一次。
+- **不用先裝 Python**：電腦裡沒有 Python 3.11 以上的話，會自動安裝。Windows 全自動；Mac 會打開官方安裝程式，請依畫面按「繼續」並輸入 Mac 的密碼，裝好後回到終端機視窗按任意鍵
+- **Mac 出現「無法打開」或「Apple 無法驗證」**：到「系統設定 → 隱私權與安全性」，拉到下面按「**強制打開**」。只需要做一次
 
-**3. 雙擊「開啟論文翻譯工具」**
+**2. 雙擊「開啟論文翻譯工具」**
 
 工具會用瀏覽器打開。以後都直接雙擊它（Mac 可以拖到 Dock），不用再執行安裝檔。
 
@@ -72,6 +68,7 @@
 - **金鑰方式只選標示可用的模型**：有些模型雖然列出來，免費額度卻不能用
 - 各家的模型名稱、免費額度、訂閱方案經常調整，**換方案或隔一段時間再用時，請回設定確認一次**
 - 按「儲存」時工具會實際試翻一小段，確定能用才會儲存；額度用完時預設會自動改用次一級模型繼續
+- **翻譯中途出錯**（例如模型太忙、額度用完）：論文頁面會提示你，按「換模型（設定）」選別的模型或翻譯方式，再按「用目前設定重新處理」即可；也可以刪除後重新加入
 
 > Gemini 訂閱只支援 Google AI Pro / Ultra；免費帳號、Google One、AI Plus 請改用 Gemini API 金鑰。免費額度的內容可能被 Google 用來改進服務，未公開的論文請留意。
 
@@ -119,7 +116,7 @@
 
 ## 目前的限制
 
-- Linux 不支援；**Mac 版還在測試中**，遇到問題歡迎回報
+- Linux 不支援
 - 掃描的圖片型 PDF 讀不到文字
 - 中文 PDF 是「盡量接近」原版面：中文較長時字會縮小一些；行內公式會被換成譯文裡的文字
 - 參考文獻不翻譯，節省額度
@@ -127,7 +124,8 @@
 
 ## 常見問題
 
-- **雙擊 `啟動.bat` 一閃就關掉**：沒裝 Python 或安裝時沒勾 PATH，重新安裝並勾選
+- **自動安裝 Python 失敗**：畫面會打開 python.org 下載頁，手動安裝 Python 3.11 以上（Windows 記得勾選「Add python.exe to PATH」），再雙擊一次安裝檔
+- **翻譯出錯**：在論文頁面按「換模型（設定）」換一個模型，再按「用目前設定重新處理」
 - **顯示「還沒安裝好」或「尚未登入」**：到「設定」依步驟按「一鍵安裝」或「登入」
 - **一鍵安裝 Node.js 失敗**：到 [nodejs.org](https://nodejs.org) 下載 LTS 版手動安裝，再重新打開設定
 - **顯示「已達到使用上限」**：工具會先自動換小一級的模型；都用完就等幾小時，或換其他翻譯方式。OpenAI 顯示「帳戶餘額不足」要先儲值
@@ -147,9 +145,16 @@
 
 ## 版本說明
 
+**v1.0.0（2026-12-02）：正式版**
+
+- Mac 版測試完成，正式支援 Windows 和 Mac
+- 不用先裝 Python：安裝檔會自動安裝
+- 查詢可用模型更快、更準：每個模型最多試 1 分鐘，遇到暫時太忙或今天額度用完的模型會跳過、繼續找下一個
+- 翻譯出錯時，提示你換模型，一鍵「用目前設定重新處理」
+
 **v0.13（2026-12-02）**
 
-- 新增 Mac 版（測試中）
+- 新增 Mac 版
 - 下載檔分成 Windows 版、Mac 版
 
 **v0.12（2026-12-02）：第一個上架版本**

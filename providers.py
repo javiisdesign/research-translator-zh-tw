@@ -459,15 +459,26 @@ def _err(r: httpx.Response, who: str) -> RuntimeError:
 
 
 WAIT = 300  # 單次最多等 5 分鐘；正常的一批翻譯或摘要 1、2 分鐘內就會回來
+QUICK_WAIT = 60  # 設定畫面試用模型時：最多等 1 分鐘、不重試，有問題馬上換下一個模型
+_QUICK = threading.local()
+
+
+def quick_mode(on: bool) -> None:
+    """試用模型時打開：不重試、不久等，讓設定畫面很快知道哪些模型能用。"""
+    _QUICK.on = on
 
 
 def _post(url: str, body: dict, headers: dict, who: str) -> dict:
     last = None
     timeouts = 0
+    quick = getattr(_QUICK, "on", False)
     for attempt in range(4):
         try:
-            r = httpx.post(url, json=body, headers=headers, timeout=httpx.Timeout(WAIT, connect=20))
+            r = httpx.post(url, json=body, headers=headers,
+                           timeout=httpx.Timeout(QUICK_WAIT if quick else WAIT, connect=20))
         except httpx.TimeoutException:
+            if quick:
+                raise ModelBusy(f"{who} 超過 1 分鐘沒有回應（模型可能太忙）")
             # 模型一直不回應：再等一次，還是不回就換模型，不要一路等到 40 分鐘
             timeouts += 1
             if timeouts >= 2:
@@ -475,9 +486,11 @@ def _post(url: str, body: dict, headers: dict, who: str) -> dict:
             continue
         except httpx.HTTPError as e:
             last = RuntimeError(f"連不上 {who}，請確認網路：{e}")
+            if quick:
+                raise last
             time.sleep(2 ** attempt)
             continue
-        if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+        if r.status_code in (429, 500, 502, 503, 504) and attempt < 3 and not quick:
             last = _err(r, who)
             if isinstance(last, ModelUnavailable):  # 配額是 0，等再久也不會有
                 raise last

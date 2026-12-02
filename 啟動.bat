@@ -11,20 +11,20 @@ echo   正在啟動，請稍候… (Starting...)
 echo   程式位置：%CD%
 echo.
 
-set "PY="
-where py >nul 2>nul && set "PY=py -3"
-if not defined PY where python >nul 2>nul && set "PY=python"
-if not defined PY goto nopython
+rem 找 Python 3.11 以上；沒有的話用 Windows 內建的 winget 自動安裝
+set "PYEXE="
+call :findpy
+if not defined PYEXE goto getpython
 
+:havepy
 echo  [1/4] 檢查 Python 版本 (Checking Python)
-%PY% --version
-if errorlevel 1 goto nopython
+"%PYEXE%" --version
 
 if exist ".venv\Scripts\python.exe" goto install
 echo.
 echo  [2/4] 第一次使用：正在建立程式需要的執行環境，大約 1 到 3 分鐘，請不要關閉這個視窗。
 echo        (First run: creating environment, this takes 1-3 minutes...)
-%PY% -m venv .venv
+"%PYEXE%" -m venv .venv
 if errorlevel 1 goto venvfail
 
 :install
@@ -70,9 +70,33 @@ echo   看完後按任意鍵關閉這個視窗… (Press any key to close)
 pause >nul
 exit /b 0
 
+:findpy
+rem 依序試 py、python，以及 winget 安裝 Python 的位置；版本 3.11 以上才用，記下完整路徑
+set "PYTXT=%TEMP%\paper_translator_py.txt"
+for %%c in (py python "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" "%LOCALAPPDATA%\Programs\Python\Python311\python.exe") do if not defined PYEXE call :trypy %%c
+exit /b 0
+
+:trypy
+if exist "%PYTXT%" del "%PYTXT%"
+"%~1" -c "import sys; sys.version_info >= (3, 11) and open(sys.argv[1], 'w', encoding='utf-8').write(sys.executable)" "%PYTXT%" >nul 2>nul
+if exist "%PYTXT%" set /p PYEXE=<"%PYTXT%"
+if exist "%PYTXT%" del "%PYTXT%"
+exit /b 0
+
+:getpython
+echo  [1/4] 這台電腦還沒有 Python 3.11 以上，正在自動安裝 Python 3.13，大約 1 到 3 分鐘…
+echo        (Python not found. Installing Python 3.13 automatically...)
+where winget >nul 2>nul || goto nopython
+winget install -e --id Python.Python.3.13 --scope user --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
+call :findpy
+if not defined PYEXE goto nopython
+echo        Python 安裝完成。
+echo.
+goto havepy
+
 :nopython
 echo.
-echo  [錯誤] 找不到 Python。(Python was not found.)
+echo  [錯誤] 沒辦法自動安裝 Python。(Could not install Python automatically.)
 echo   請到 https://www.python.org/downloads/ 下載並安裝 Python 3.11 以上版本，
 echo   安裝第一個畫面記得勾選「Add python.exe to PATH」，裝好後再雙擊一次這個檔案。
 echo   瀏覽器會自動打開下載頁面。
