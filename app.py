@@ -860,12 +860,12 @@ def requeue_unfinished() -> None:
         enqueue(m["id"])
 
 
-# 下載時的檔名：原檔名 + _ + 類型
+# 下載時的檔名：原檔名 + _ + 類型；原文 PDF 就用原本的檔名
 SUFFIX = {
-    "original.pdf": "原文.pdf",
-    "translated.pdf": "中文版面.pdf",
-    "side_by_side.pdf": "左右對照.pdf",
-    "notes.md": "筆記.md",
+    "original.pdf": "",
+    "translated.pdf": "_中文.pdf",
+    "side_by_side.pdf": "_中英對照.pdf",
+    "notes.md": "_筆記.md",
 }
 
 
@@ -893,8 +893,10 @@ def base_of(meta: dict) -> str:
 
 def download_name(meta: dict, rel: str) -> str:
     rel = rel.replace("\\", "/")
+    if rel == "original.pdf":
+        return f"{base_of(meta)}.pdf"
     if rel in SUFFIX:
-        return f"{base_of(meta)}_{SUFFIX[rel]}"
+        return f"{base_of(meta)}{SUFFIX[rel]}"
     return f"{base_of(meta)}_{Path(rel).name}"
 
 
@@ -1190,8 +1192,8 @@ def add_job_to_zip(z, d: Path, meta: dict, prefix: str) -> None:
         if rel.startswith("images/"):
             z.write(p, prefix + "圖片/" + p.name)
             continue
-        # 主要檔案改成「原檔名_類型」
-        arc = f"{base_of(meta)}_{SUFFIX[rel]}" if rel in SUFFIX else rel
+        # 主要檔案改成「原檔名_類型」，原文 PDF 用原本的檔名
+        arc = download_name(meta, rel) if rel in SUFFIX else rel
         z.write(p, prefix + arc)
 
 

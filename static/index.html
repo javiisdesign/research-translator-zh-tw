@@ -536,7 +536,7 @@ dialog::backdrop{background:rgba(10,10,12,.4);backdrop-filter:blur(4px)}
             <div class="dd-m" role="menu">
               <a id="dlZip" role="menuitem"><b>全部打包（ZIP）</b><small>中文 PDF、對照 PDF、筆記、圖片</small></a>
               <a id="dlPdf" role="menuitem"><b>中文版面 PDF</b></a>
-              <a id="dlSbs" role="menuitem"><b>左右對照 PDF</b></a>
+              <a id="dlSbs" role="menuitem"><b>中英對照 PDF</b></a>
               <a id="dlMd" role="menuitem"><b>筆記 Markdown</b><small>可放進 Obsidian、Notion、Heptabase</small></a>
               <a id="dlImg" class="hide" role="menuitem"><b>圖片（ZIP）</b><small>論文裡的 <span id="imgN"></span> 張圖片、圖表</small></a>
               <a id="dlBatch" class="hide" role="menuitem"><b>這一批全部（<span id="batchN"></span>）</b><small>同一次加入的論文一起打包</small></a>
@@ -1407,7 +1407,7 @@ function renderResult(id, j, m){
   applyFont();
 
   // PDF
-  const docs = [['translated.pdf','中文版面'],['side_by_side.pdf','左右對照'],['original.pdf','原文']].filter(([k]) => f[k]);
+  const docs = [['translated.pdf','中文版面'],['side_by_side.pdf','中英對照'],['original.pdf','原文']].filter(([k]) => f[k]);
   $('tab_pdf').innerHTML = docs.length ? `<div class="pdfbar"><div class="seg" id="pdfSeg">${docs.map(([k,n],i) => `<button data-f="${k}" class="${i?'':'on'}" onclick="showPdf('${k}')">${n}</button>`).join('')}</div>
       <span class="sp"></span><a class="btn ghost" id="pdfOpen" target="_blank" rel="noopener">${ic('ext',14)} 在新分頁開啟</a></div>
       <iframe class="pdf" id="pdfFrame" title="PDF 預覽"></iframe>` : '';
