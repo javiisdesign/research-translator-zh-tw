@@ -15,6 +15,7 @@ NAME = "research-translator-zh-tw"
 ONLY_WIN = {"啟動.bat", "tools/launcher.cs"}
 ONLY_MAC = {"啟動.command"}
 SKIP = {".gitattributes", "tools/build_release.py"}  # 給開發用的，一般使用者不需要
+SKIP_DIRS = ("docs/",)  # GitHub 頁面用的圖片，不放進下載檔
 
 
 def main() -> int:
@@ -37,7 +38,7 @@ def main() -> int:
         zp = out / f"{NAME}_v{version}_{osname}.zip"
         with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
             for f in files:
-                if f in skip or f in SKIP:
+                if f in skip or f in SKIP or f.startswith(SKIP_DIRS):
                     continue
                 info = zipfile.ZipInfo.from_file(ROOT / f, f)
                 # Mac 解壓縮後，.command 要有「可執行」權限才能雙擊
