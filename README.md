@@ -1,8 +1,8 @@
-# 論文翻譯整理工具（原型 v0.12）
+# 論文翻譯整理工具（原型 v0.13）
 
 author: Javiis & claude code
 
-> **支援系統：Windows 10 / 11**。macOS、Linux 目前還不能使用（安裝、啟動的方式是 Windows 專用），Mac 版之後規劃中。
+> **支援系統：Windows 10 / 11、macOS 12 以上**（Apple 晶片和 Intel 都可以）。Linux 目前不支援。
 
 把論文 PDF 或連結丟進來，工具會幫你：
 
@@ -34,13 +34,20 @@ author: Javiis & claude code
 
 ## 下載
 
-到這個專案的 **[Releases 頁面](../../releases/latest)**，下載最新版的 `research-translator-zh-tw_v0.12.0_windows.zip`（標示為「論文翻譯整理工具 Windows 版」），解壓縮到任何資料夾（例如桌面或「文件」）。
+到這個專案的 **[Releases 頁面](../../releases/latest)**，依你的電腦下載對應的檔案，解壓縮到任何資料夾（例如桌面或「文件」）：
 
-> 需要 **Windows 10 / 11**（目前不支援 macOS、Linux）和 **Python 3.11 以上**。不需要會寫程式，也不需要使用 git。
+| 電腦 | 下載的檔案 |
+|---|---|
+| Windows 10 / 11 | `research-translator-zh-tw_v版本_windows.zip` |
+| Mac（macOS 12 以上） | `research-translator-zh-tw_v版本_mac.zip` |
+
+> 都需要 **Python 3.11 以上**。不需要會寫程式，也不需要使用 git。Linux 目前不支援。
 
 ---
 
 ## 第一次使用
+
+> 下面先說明 Windows；**Mac 請看「[Mac 第一次使用](#mac-第一次使用)」**，之後的設定、日常使用都一樣。
 
 ### 1. 安裝 Python（如果還沒裝）
 
@@ -66,6 +73,23 @@ author: Javiis & claude code
 >
 > 「開啟論文翻譯工具」是安裝時用 Windows 內建的編譯器，從 `tools/launcher.cs` 產生的小程式，只負責在背景啟動工具。少數電腦沒有內建編譯器時，會改建一般捷徑；那種情況下搬家後要再雙擊一次 `啟動.bat`。
 - 關掉工具的瀏覽器分頁後，程式會自動結束，**正在翻譯和排隊中的論文也會一起中斷**。下次開啟工具時，沒做完的論文會自動從頭重新處理。還有論文在處理時關分頁，瀏覽器會先問你確定要離開嗎
+
+### Mac 第一次使用
+
+1. **安裝 Python**：到 <https://www.python.org/downloads/macos/> 下載「macOS 64-bit universal2 installer」，依畫面安裝。Mac 內建的 Python 版本太舊，不能用。用 Homebrew 裝的 Python 3.11 以上也可以
+2. **雙擊資料夾裡的 `啟動.command`**，會打開「終端機」視窗，自動建立環境、安裝套件（和 Windows 一樣顯示用途與進度條），最後打開 Finder 並選取 **「開啟論文翻譯工具」**
+3. **雙擊「開啟論文翻譯工具」**，工具就會用預設瀏覽器打開。以後都雙擊它開啟，也可以把它拖到 Dock 上
+
+**第一次雙擊 `啟動.command` 出現「無法打開」或「Apple 無法驗證」**：這是 Mac 對網路下載、沒有付費簽章的程式的保護，請這樣打開：
+
+- 打開「**系統設定 → 隱私權與安全性**」，拉到下面，在「已阻擋 啟動.command」旁按 **「強制打開」**（或「仍要打開」），輸入 Mac 的密碼
+- 或：打開「終端機」（在「應用程式 → 工具程式」裡），輸入 `bash `（bash 後面有一個空格），把 `啟動.command` 拖進終端機視窗，按 return
+
+這個步驟只需要做一次。「開啟論文翻譯工具」是在你的 Mac 上產生的，不會再被擋。
+
+> Mac 的「開啟論文翻譯工具」是安裝時用 Mac 內建的 `osacompile` 做出來的小程式，只負責在背景啟動工具，資料夾搬家後也能直接開啟。
+>
+> 用訂閱方式翻譯時，設定畫面的「安裝 Node.js」會用 Homebrew（有裝的話）安裝；沒有 Homebrew 時會下載 Node.js 官方安裝程式並打開，請依畫面按「繼續」完成。Claude 訂閱的「登入」會打開「終端機」視窗讓你登入。
 
 ### 3. 選擇翻譯方式
 
@@ -181,7 +205,7 @@ author: Javiis & claude code
 
 ## 目前的限制（原型版）
 
-- **只支援 Windows 10 / 11**：`啟動.bat`、「開啟論文翻譯工具」、一鍵安裝 Node.js、關閉時結束背景程式，都是用 Windows 專用的方式做的；macOS、Linux 目前不能使用，Mac 版之後規劃
+- **支援 Windows 10 / 11 和 macOS 12 以上**，Linux 目前不支援。Mac 版是 v0.13 新增的，如果遇到問題請回報
 - **掃描檔不支援**：圖片型 PDF（掃描的舊論文）讀不到文字，之後可以加文字辨識
 - **版面 PDF 是「盡量接近」**：中文和英文長度不同，段落會自動縮放字級塞進原位置，偶爾會有字比較小或略為擁擠的段落；行內公式會跟著段落一起被替換成譯文裡的文字
 - **參考文獻不翻譯**：偵測到 References 之後的內容保持原文，節省費用
@@ -190,6 +214,7 @@ author: Javiis & claude code
 ## 常見問題
 
 - **雙擊 `啟動.bat` 一閃就關掉**：通常是沒裝 Python 或沒勾 PATH，重新安裝 Python 並勾選 Add to PATH
+- **Mac 雙擊 `啟動.command` 被擋下**：見上面「Mac 第一次使用」的說明，在「系統設定 → 隱私權與安全性」按「強制打開」
 - **顯示「還沒安裝好」或「尚未登入」**：到右上角「設定」，選你用的翻譯方式，依畫面上的步驟按「一鍵安裝」或「登入」
 - **一鍵安裝失敗**：設定畫面下方會顯示安裝訊息；Node.js 也可以改到 <https://nodejs.org> 下載 LTS 版手動安裝，裝完重新打開設定畫面
 - **顯示「已達到使用上限」**：設定裡的「額度用完時，自動改用次一級的模型繼續」預設是開的，工具會先自動換模型；連最小的模型也用完才會停下來。這時等幾個小時再試，或改用其他翻譯方式。OpenAI 回報「帳戶餘額不足」時換模型沒有用，要先到 OpenAI 平台儲值
@@ -200,10 +225,12 @@ author: Javiis & claude code
 
 | 檔案 | 用途 |
 |---|---|
-| `啟動.bat` | 第一次使用時雙擊：安裝執行環境和需要的套件 |
+| `啟動.bat` | Windows 第一次使用時雙擊：安裝執行環境和需要的套件 |
+| `啟動.command` | Mac 第一次使用時雙擊：安裝執行環境和需要的套件 |
 | `開啟論文翻譯工具` | 第一次執行 `啟動.bat` 後才會出現，之後雙擊它開啟 |
-| `tools/launcher.cs` | 「開啟論文翻譯工具」的原始碼 |
-| `tools/install_packages.py` | `啟動.bat` 安裝套件時顯示說明與進度條 |
+| `tools/launcher.cs` | Windows「開啟論文翻譯工具」的原始碼 |
+| `tools/install_packages.py` | 安裝套件時顯示說明與進度條 |
+| `tools/build_release.py` | 開發用：打包 Windows、Mac 兩個下載檔到 `dist/` |
 | `app.py` | 網頁伺服器、批次佇列與處理流程 |
 | `pipeline.py` | PDF 解析、版面保留 PDF 產生 |
 | `translator.py` | 摘要與翻譯的指示，依設定呼叫 Claude、ChatGPT 或 Gemini |
@@ -213,6 +240,11 @@ author: Javiis & claude code
 | `LICENSE` | 授權條款（AGPL-3.0） |
 
 ## 版本說明
+
+**v0.13（2026-12-02）**
+
+- 新增 Mac 版：`啟動.command` 安裝環境並產生「開啟論文翻譯工具」小程式；設定畫面的一鍵安裝 Node.js、官方工具、登入在 Mac 上也能用
+- 下載檔分成 Windows 版、Mac 版兩個 ZIP
 
 **v0.12（2026-12-02）**
 

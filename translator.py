@@ -377,7 +377,9 @@ def find_claude_cli() -> str | None:
     home = os.path.expanduser("~")
     for p in (os.path.join(home, ".local", "bin", "claude.exe"),
               os.path.join(home, ".local", "bin", "claude"),
-              os.path.join(home, "AppData", "Roaming", "npm", "claude.cmd")):
+              os.path.join(home, "AppData", "Roaming", "npm", "claude.cmd"),
+              os.path.join(home, ".npm-global", "bin", "claude"),  # Mac：在工具裡一鍵安裝的位置
+              "/opt/homebrew/bin/claude", "/usr/local/bin/claude"):
         if os.path.exists(p):
             return p
     return None

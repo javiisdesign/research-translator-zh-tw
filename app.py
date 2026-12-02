@@ -26,13 +26,29 @@ def _single_instance() -> None:
     """同一時間只跑一份工具。在載入其他大型套件之前先檢查，第二次點開時才能馬上判斷。
     - 工具已經開著一陣子：直接在瀏覽器再開一個視窗
     - 工具剛啟動、還在準備（例如使用者連點兩下）：什麼都不做，避免一次跳出兩個視窗"""
-    if os.name != "nt":
-        return
-    import ctypes
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    globals()["_MUTEX"] = k32.CreateMutexW(None, False, "Local\\PaperTranslator" + str(PORT))
-    if ctypes.get_last_error() != 183:  # 183 = 已經有另一份在執行
-        return
+    if os.name == "nt":
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        globals()["_MUTEX"] = k32.CreateMutexW(None, False, "Local\\PaperTranslator" + str(PORT))
+        if ctypes.get_last_error() != 183:  # 183 = 已經有另一份在執行
+            return
+    else:
+        # Mac：用檔案鎖判斷；程式結束時系統會自動放開
+        import fcntl
+        d = Path(__file__).resolve().parent / "data"
+        d.mkdir(exist_ok=True)
+        f = open(d / "app.lock", "w")
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.close()  # 已經有另一份在執行
+        else:
+            globals()["_LOCK"] = f
+            try:
+                os.setpgrp()  # 自己當一個程序群組，關閉時才能連同開出來的子程式一起結束
+            except OSError:
+                pass
+            return
     import urllib.request
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/uptime", timeout=3) as r:
@@ -59,7 +75,7 @@ DATA = BASE / "data"
 JOBS = DATA / "jobs"
 CONFIG = DATA / "config.json"
 JOBS.mkdir(parents=True, exist_ok=True)
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
@@ -1305,6 +1321,10 @@ def shutdown() -> None:
         # /T：連同這個程式開出來的所有子程式一起結束
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(os.getpid())],
                        capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    elif os.getpgid(0) == os.getpid():
+        # Mac：結束整個程序群組（這個程式和它開出來的子程式）
+        import signal
+        os.killpg(os.getpid(), signal.SIGKILL)
     os._exit(0)
 
 
@@ -1314,7 +1334,7 @@ def open_window(url: str) -> None:
 
 
 if __name__ == "__main__":
-    if sys.stdout is None or sys.stderr is None:  # 用 pythonw 隱藏執行時，訊息寫進記錄檔
+    if sys.stdout is None or sys.stderr is None or "--log" in sys.argv:  # 隱藏執行時，訊息寫進記錄檔
         log = open(DATA / "app.log", "a", encoding="utf-8", buffering=1)
         sys.stdout = sys.stderr = log
         print(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} 啟動 =====")

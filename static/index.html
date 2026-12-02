@@ -718,7 +718,7 @@ const SUB = {
   claude_code:{cli:'Claude Code', acct:'Claude 帳號',
     need:'需要 Claude Pro 或 Max 訂閱。',
     cliDesc:'Anthropic 官方的工具，工具會透過它使用你的訂閱。按下按鈕就會在背景安裝，約 1 到 3 分鐘。',
-    loginDesc:'按「登入」會打開一個小視窗，選擇用 Claude 帳號登入，瀏覽器會打開讓你登入；完成後把小視窗關掉即可。'},
+    loginDesc:'按「登入」會打開一個小視窗（Mac 是「終端機」），選擇用 Claude 帳號登入，瀏覽器會打開讓你登入；完成後把小視窗關掉即可。'},
   codex:{cli:'Codex（ChatGPT 官方工具）', acct:'ChatGPT 帳號',
     need:'需要 ChatGPT Plus、Pro、Business、Edu 或 Enterprise 等包含 Codex 的方案（各方案的使用上限不同，可在 chatgpt.com 的 Codex 設定裡查看）。',
     cliDesc:'OpenAI 官方的工具，工具會透過它使用你的 ChatGPT 訂閱。按下按鈕就會在背景安裝，約 1 到 3 分鐘。',
@@ -840,7 +840,7 @@ async function refreshSub(){
   if (pickedBackend() !== b) return;
   const nt = st.node_task || {}, t = st.task || {};
   stepUI('stNode', st.node, '已安裝',
-    st.node ? '' : nt.running ? '<span class="spin"></span> 正在安裝 Node.js…（Windows 若詢問是否允許變更，請按「是」）'
+    st.node ? '' : nt.running ? '<span class="spin"></span> 正在安裝 Node.js…（Windows 若詢問是否允許變更請按「是」；Mac 會打開安裝程式，請依畫面完成）'
     : `<button class="primary" onclick="provAct('node','install')">安裝 Node.js</button><span class="muted">或到 <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a> 下載 LTS 版</span>`);
   const installing = t.kind === 'install' && t.running;
   stepUI('stCli', st.cli, '已安裝',

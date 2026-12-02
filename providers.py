@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -17,6 +18,16 @@ import httpx
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
 HOME = Path(os.path.expanduser("~"))
+IS_WIN = os.name == "nt"
+IS_MAC = sys.platform == "darwin"
+# Mac：npm 的全域工具裝在自己的家目錄（裝到 /usr/local 會因為沒有權限而失敗）
+NPM_PREFIX = HOME / ".npm-global"
+
+if IS_MAC:
+    # 從 Finder 打開的程式只有很短的 PATH，找不到 Homebrew、Node.js、npm 裝的工具，先補上常見位置
+    _extra = [str(NPM_PREFIX / "bin"), str(HOME / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin"]
+    os.environ["PATH"] = os.pathsep.join([d for d in _extra if d not in os.environ.get("PATH", "")]
+                                         + [os.environ.get("PATH", "")])
 
 # 用訂閱帳號翻譯時，需要各家官方的命令列工具（裝在 Node.js 上）
 CLIS = {
@@ -34,8 +45,11 @@ def find_exe(name: str) -> str | None:
     if found:
         return found
     cands = [HOME / ".local" / "bin" / f"{name}.exe", HOME / ".local" / "bin" / name]
-    base = Path(os.environ.get("APPDATA", HOME / "AppData" / "Roaming")) / "npm"
-    cands += [base / f"{name}.cmd", base / f"{name}.exe"]
+    if IS_WIN:
+        base = Path(os.environ.get("APPDATA", HOME / "AppData" / "Roaming")) / "npm"
+        cands += [base / f"{name}.cmd", base / f"{name}.exe"]
+    else:
+        cands += [NPM_PREFIX / "bin" / name, Path("/opt/homebrew/bin") / name, Path("/usr/local/bin") / name]
     for p in cands:
         if p.exists():
             return str(p)
@@ -46,8 +60,10 @@ def find_node() -> str | None:
     found = shutil.which("node")
     if found:
         return found
-    for p in (Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs" / "node.exe",
-              Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs" / "node.exe"):
+    places = ((Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs" / "node.exe",
+               Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs" / "node.exe") if IS_WIN else
+              (Path("/opt/homebrew/bin/node"), Path("/usr/local/bin/node")))
+    for p in places:
         if p.exists():
             return str(p)
     return None
@@ -58,7 +74,9 @@ def _npm_cmd() -> list[str]:
     npm = shutil.which("npm.cmd") or shutil.which("npm") or (str(Path(node).parent / "npm.cmd") if node else None)
     if not npm:
         raise RuntimeError("還沒有安裝 Node.js")
-    return ["cmd", "/c", npm] if npm.lower().endswith((".cmd", ".bat")) else [npm]
+    if npm.lower().endswith((".cmd", ".bat")):
+        return ["cmd", "/c", npm]
+    return [npm] if IS_WIN else [npm, "--prefix", str(NPM_PREFIX)]
 
 
 def _cmd(exe: str, *args: str) -> list[str]:
@@ -77,7 +95,9 @@ def _env() -> dict:
 
 
 def _safe_npm_dirs() -> list[Path]:
-    return [Path(os.environ.get("APPDATA", HOME / "AppData" / "Roaming")) / "npm"]
+    if IS_WIN:
+        return [Path(os.environ.get("APPDATA", HOME / "AppData" / "Roaming")) / "npm"]
+    return [NPM_PREFIX / "bin"]
 
 
 # ------------------------------------------------------------------ 背景工作（安裝、登入）
@@ -115,12 +135,40 @@ def _run_task(backend: str, kind: str, cmd: list[str], done_msg: str, fail_msg: 
 
 
 def install_node() -> None:
-    """用 Windows 內建的 winget 安裝 Node.js（過程中 Windows 可能會詢問是否允許變更）。"""
+    """Windows：用內建的 winget 安裝 Node.js（過程中 Windows 可能會詢問是否允許變更）。
+    Mac：有 Homebrew 就用 brew 安裝；沒有就下載官方安裝檔並打開，使用者依畫面完成安裝。"""
+    if IS_MAC:
+        brew = shutil.which("brew")
+        if brew:
+            _run_task("node", "install", [brew, "install", "node"],
+                      "Node.js 安裝完成。", "Node.js 安裝失敗，請改到 https://nodejs.org 下載 LTS 版安裝")
+        else:
+            _run_task("node", "install", [sys.executable, "-c", _MAC_NODE_PKG],
+                      "已打開 Node.js 安裝程式：請依畫面按「繼續」完成安裝（需要輸入這台 Mac 的密碼），裝好後回到這裡。",
+                      "Node.js 安裝檔下載失敗，請改到 https://nodejs.org 下載 LTS 版安裝")
+        return
     if not shutil.which("winget"):
         raise RuntimeError("這台電腦沒有 winget，請到 https://nodejs.org 下載 LTS 版安裝。")
     _run_task("node", "install", ["winget", "install", "-e", "--id", "OpenJS.NodeJS.LTS",
                                   "--accept-source-agreements", "--accept-package-agreements"],
               "Node.js 安裝完成。", "Node.js 安裝失敗，請改到 https://nodejs.org 下載 LTS 版安裝")
+
+
+# Mac 沒有 Homebrew 時：下載 Node.js 官方的 LTS 安裝檔（.pkg），用系統的安裝程式打開
+_MAC_NODE_PKG = r"""
+import os, subprocess, tempfile, httpx
+rel = next(r for r in httpx.get("https://nodejs.org/dist/index.json", timeout=30).json() if r.get("lts"))
+v = rel["version"]
+url = f"https://nodejs.org/dist/{v}/node-{v}.pkg"
+dst = os.path.join(tempfile.gettempdir(), f"node-{v}.pkg")
+print("下載", url, flush=True)
+with httpx.stream("GET", url, timeout=300, follow_redirects=True) as r, open(dst, "wb") as f:
+    r.raise_for_status()
+    for chunk in r.iter_bytes():
+        f.write(chunk)
+print("下載完成，打開安裝程式", flush=True)
+subprocess.run(["open", dst], check=True)
+"""
 
 
 def install_cli(backend: str) -> None:
@@ -150,7 +198,15 @@ def login(backend: str) -> str:
     # Claude Code 只能在它自己的畫面裡登入，所以開一個視窗給使用者操作
     tip = "在剛打開的視窗裡選擇登入方式（用 Claude 帳號），瀏覽器會打開讓你登入。登入完成後關掉那個視窗即可。"
     title = "登入 " + CLIS[backend]["name"]
-    subprocess.Popen(["cmd", "/k", f"title {title} && \"{exe}\""], creationflags=NEW_CONSOLE, env=_env(), cwd=str(HOME))
+    if IS_MAC:
+        # 用「終端機」打開 Claude Code 讓使用者登入
+        tip = "在剛打開的「終端機」視窗裡選擇登入方式（用 Claude 帳號），瀏覽器會打開讓你登入。登入完成後關掉那個視窗即可。"
+        path = _env()["PATH"].replace('"', '')
+        script = f'export PATH="{path}"; cd ~; "{exe}"'.replace("\\", "\\\\").replace('"', '\\"')
+        subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{script}"',
+                          "-e", 'tell application "Terminal" to activate'])
+    else:
+        subprocess.Popen(["cmd", "/k", f"title {title} && \"{exe}\""], creationflags=NEW_CONSOLE, env=_env(), cwd=str(HOME))
     TASKS[backend] = {"kind": "login", "running": False, "ok": None, "log": "", "url": ""}
     return tip
 

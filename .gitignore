@@ -10,3 +10,9 @@ __pycache__/
 *.pyc
 *.lnk
 *.exe
+開啟論文翻譯工具.app/
+/開啟論文翻譯工具.command
+.DS_Store
+
+# 打包好的下載檔（用 tools/build_release.py 產生，放到 GitHub Release，不放進程式碼）
+dist/
