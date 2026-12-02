@@ -34,7 +34,7 @@ author: Javiis & claude code
 
 ## 下載
 
-到這個專案的 **[Releases 頁面](../../releases/latest)**，下載最新版的 `論文翻譯整理工具_v0.12.zip`，解壓縮到任何資料夾（例如桌面或「文件」）。
+到這個專案的 **[Releases 頁面](../../releases/latest)**，下載最新版的 `research-translator-zh-tw_v0.12.0_windows.zip`（標示為「論文翻譯整理工具 Windows 版」），解壓縮到任何資料夾（例如桌面或「文件」）。
 
 > 需要 **Windows 10 / 11**（目前不支援 macOS、Linux）和 **Python 3.11 以上**。不需要會寫程式，也不需要使用 git。
 
