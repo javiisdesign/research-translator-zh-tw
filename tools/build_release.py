@@ -24,6 +24,13 @@ def main() -> int:
     dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     if dirty:
         print("提醒：有還沒存成版本（commit）的修改，打包的是資料夾裡目前的檔案。")
+    # README 上方「下載」按鈕的連結，換成這一版的檔名
+    readme = ROOT / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    new = re.sub(r"releases/download/v[\d.]+/" + NAME + r"_v[\d.]+_", f"releases/download/v{version}/{NAME}_v{version}_", text)
+    if new != text:
+        readme.write_text(new, encoding="utf-8", newline="\n")
+        print(f"README 的下載按鈕已改成 v{version}，記得存成版本（commit）。")
     out = ROOT / "dist"
     out.mkdir(exist_ok=True)
     for osname, skip in (("windows", ONLY_MAC), ("mac", ONLY_WIN)):
