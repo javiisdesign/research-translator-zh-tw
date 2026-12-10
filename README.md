@@ -2,8 +2,8 @@
 
 **把英文論文丟進來，幾分鐘後得到：重點摘要、中英對照閱讀、保留原本版面的中文 PDF。**
 
-[![下載 Windows 版](https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20%E7%89%88-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/javiisdesign/research-translator-zh-tw/releases/download/v1.0.0/research-translator-zh-tw_v1.0.0_windows.zip)
-[![下載 Mac 版](https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Mac%20%E7%89%88-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/javiisdesign/research-translator-zh-tw/releases/download/v1.0.0/research-translator-zh-tw_v1.0.0_mac.zip)
+[![下載 Windows 版](https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Windows%20%E7%89%88-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/javiisdesign/research-translator-zh-tw/releases/download/v1.1.0/research-translator-zh-tw_v1.1.0_windows.zip)
+[![下載 Mac 版](https://img.shields.io/badge/%E4%B8%8B%E8%BC%89-Mac%20%E7%89%88-111111?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/javiisdesign/research-translator-zh-tw/releases/download/v1.1.0/research-translator-zh-tw_v1.1.0_mac.zip)
 
 支援 Windows 10 / 11、macOS 12 以上 ・ [所有版本](../../releases) ・ author: Javiis & claude code
 
