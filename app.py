@@ -95,7 +95,7 @@ DATA = BASE / "data"
 JOBS = DATA / "jobs"
 CONFIG = DATA / "config.json"
 JOBS.mkdir(parents=True, exist_ok=True)
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
@@ -1049,13 +1049,19 @@ def rename_folder(fid):
     return jsonify(f)
 
 
-def _set_folder(jid: str, fid: str | None) -> None:
+def _set_folder(jid: str, fid: str | None, pos: int | None = None) -> None:
+    """pos：在資料夾裡的排列位置（使用者拖曳排序）；換資料夾時沒給就清掉，排在最上面。"""
     p = JOBS / jid / "meta.json"
     m = json.loads(p.read_text("utf-8"))
+    if pos is not None:
+        m["pos"] = pos
+    elif m.get("folder") != fid:
+        m.pop("pos", None)
     if fid:
         m["folder"] = fid
     else:
         m.pop("folder", None)
+        m.pop("pos", None)
     p.write_text(json.dumps(m, ensure_ascii=False, indent=2), "utf-8")
     bump(jid)
 
@@ -1084,14 +1090,35 @@ def move_jobs():
     fid = body.get("folder") or None
     if fid and not any(x["id"] == fid for x in load_folders()):
         return jsonify(message="找不到這個分類資料夾"), 400
-    ids = [i for i in body.get("ids") or [] if isinstance(i, str) and re.fullmatch(r"[0-9a-f]{12}", i)]
+    ok_id = lambda i: isinstance(i, str) and re.fullmatch(r"[0-9a-f]{12}", i)
+    ids = [i for i in body.get("ids") or [] if ok_id(i)]
+    # order：拖到資料夾裡某個位置時，資料夾內全部論文的新順序
+    order = [i for i in body.get("order") or [] if ok_id(i)] if fid else []
     moved = 0
     with FOLDER_LOCK:
         for jid in ids:
-            if (JOBS / jid / "meta.json").exists():
+            if (JOBS / jid / "meta.json").exists() and jid not in order:
                 _set_folder(jid, fid)
                 moved += 1
+        for n, jid in enumerate(order):
+            if (JOBS / jid / "meta.json").exists():
+                _set_folder(jid, fid, n)
+                moved += jid in ids
     return jsonify(ok=True, moved=moved)
+
+
+@app.post("/api/folders/order")
+def order_folders():
+    """拖曳調整資料夾的上下順序。"""
+    ids = (request.get_json(force=True) or {}).get("ids") or []
+    with FOLDER_LOCK:
+        items = load_folders()
+        rank = {fid: n for n, fid in enumerate(ids)}
+        items.sort(key=lambda f: rank.get(f["id"], len(rank)))
+        for n, f in enumerate(items):
+            f["pos"] = n
+        save_folders(items)
+    return jsonify(ok=True)
 
 
 @app.post("/api/jobs")

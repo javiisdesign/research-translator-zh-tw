@@ -172,16 +172,32 @@ aside{border-right:1px solid var(--line);background:var(--side);backdrop-filter:
 .side-title-row{display:flex;align-items:center;gap:4px}
 .side-title-row .icon-btn{padding:4px;color:var(--muted)}
 .side-title-row .icon-btn:hover{color:var(--accent);background:var(--accent-soft)}
-.hist li.grp{align-items:center;gap:6px;padding:6px 6px 6px 4px;font-size:13.5px;font-weight:600;color:var(--ink-2);margin-top:2px}
-.hist li.grp .chev{color:var(--muted);transition:transform .15s;flex:none}
-.hist li.grp.closed .chev{transform:rotate(-90deg)}
-.hist li.grp .fic{color:var(--accent);flex:none}
-.hist li.grp .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hist li.grp .cnt{font-size:11.5px;font-weight:500;color:var(--muted);background:var(--sunken);border-radius:99px;padding:0 7px}
-.hist li.grp .more{padding:2px;border:none;background:transparent;color:var(--muted);opacity:0}
-.hist li.grp:hover .more,.hist li.grp .more:focus-visible{opacity:1}
-.hist li.grp .more:hover{color:var(--ink);background:var(--hover)}
-.hist li.drop-on{background:var(--accent-soft)!important;outline:2px dashed var(--accent);outline-offset:-2px}
+/* 分類資料夾：標題＋可以收合的內容（用 grid 0fr↔1fr 做高度動畫） */
+.hist li.fold{display:block;padding:0;margin:0 0 2px;border:none;border-radius:0;cursor:default;position:relative}
+.hist li.fold:hover{background:none}
+.hist .grp{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 4px;font-size:13.5px;font-weight:600;color:var(--ink-2);margin-top:2px;border-radius:var(--r-sm);cursor:pointer;border:1px solid transparent;position:relative;user-select:none;-webkit-user-select:none}
+.hist .grp:hover{background:var(--hover)}
+.hist .grp:active{cursor:grabbing}
+.hist .grp .chev{color:var(--muted);transition:transform .2s ease;flex:none;display:inline-flex}
+.hist .fold.closed .grp .chev{transform:rotate(-90deg)}
+.hist .grp .fic{color:var(--accent);flex:none;display:inline-flex}
+.hist .grp .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist .grp .cnt{font-size:11.5px;font-weight:500;color:var(--muted);background:var(--sunken);border-radius:99px;padding:0 7px}
+.hist .grp .more{padding:2px;border:none;background:transparent;color:var(--muted);opacity:0}
+.hist .grp:hover .more,.hist .grp .more:focus-visible{opacity:1}
+.hist .grp .more:hover{color:var(--ink);background:var(--hover)}
+.hist .fbody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .22s ease}
+.hist .fold.closed .fbody{grid-template-rows:0fr}
+.hist .fbody > ul{list-style:none;margin:0;padding:0;min-height:0;overflow:hidden}
+.hist .fold.closed .fbody > ul{visibility:hidden;transition:visibility 0s .22s}
+@media (prefers-reduced-motion:reduce){.hist .fbody,.hist .grp .chev{transition:none}}
+.hist .fold.dragging{opacity:.4}
+.hist .drop-on{background:var(--accent-soft)!important;outline:2px dashed var(--accent);outline-offset:-2px}
+/* 拖曳時的插入線：放開後會排到這條線的位置 */
+.hist .ins-before::before,.hist .ins-after::after{content:"";position:absolute;left:4px;right:4px;height:3px;border-radius:3px;background:var(--accent);pointer-events:none;z-index:2}
+.hist .ins-before::before{top:-3px}
+.hist .ins-after::after{bottom:-3px}
+.hist li.paper{position:relative}
 .hist li.sec{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.04em;padding:14px 8px 4px;cursor:default;border-top:1px solid var(--line);margin-top:8px;border-radius:0}
 .hist li.sec:hover{background:none}
 .hist li.sec.drop-on{border-radius:var(--r-sm)}
@@ -193,7 +209,7 @@ aside{border-right:1px solid var(--line);background:var(--side);backdrop-filter:
 .hist li.paper.sel{background:var(--accent-soft);border-color:var(--accent)}
 .hist li.paper.sel.on{box-shadow:var(--shadow)}
 .hist li.paper.dragging{opacity:.4}
-.hist li.drop-zone{background:var(--accent-soft)}
+.hist li.drop-zone{background:color-mix(in srgb,var(--accent-soft) 60%,transparent)}
 .selbar{display:flex;align-items:center;gap:6px;margin:0 10px 6px;padding:6px 6px 6px 12px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:600}
 .selbar .n{flex:1;min-width:0}
 .selbar button{font-size:12.5px;padding:3px 9px}
@@ -679,7 +695,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let files = [], current = null, timer = null, histTimer = null, S = {}, HIST = [], tabState = {id:null, k:null};
 let BLOCKS = {}, CAN_RT = false, PDFV = '', pdfState = {id:null, k:null}, FOLDERS = [];
-let SEL = new Set(), anchor = null, DRAG = [];  // 側欄多選與拖曳
+let SEL = new Set(), anchor = null, DRAG = [], DRAGF = null;  // 側欄多選與拖曳
 
 // ---- icons
 const P = {
@@ -1031,7 +1047,7 @@ async function doLoadHist(){
   const fin = items.filter(m => m.id !== current && before[m.id] && m.status !== before[m.id].status &&
                                 ['done','error'].includes(m.status) && before[m.id].queue_pos === 0);
   const edited = items.filter(m => m.id !== current && before[m.id]?.editing && !m.editing);
-  HIST = items; FOLDERS = folders.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  HIST = items; FOLDERS = sortFolders(folders);
   renderHist(); renderFolderSel();
   const msg = [...fin.map(m => `「${displayName(m)}」` + (m.status === 'done' ? '處理完成' : '處理時遇到問題')),
                ...edited.map(m => `「${displayName(m)}」重翻段落完成`)];
@@ -1041,9 +1057,21 @@ async function doLoadHist(){
 // ---- 資料夾
 const folderOf = m => FOLDERS.some(f => f.id === m.folder) ? m.folder : null;  // 資料夾被刪掉的話視為未分類
 const closedSet = () => new Set(JSON.parse(localStorage.getItem('closedFolders') || '[]'));
-function toggleFolder(fid){
-  const s = closedSet(); s.has(fid) ? s.delete(fid) : s.add(fid);
-  localStorage.setItem('closedFolders', JSON.stringify([...s])); renderHist();
+function setClosed(fid, closed){
+  const s = closedSet(); closed ? s.add(fid) : s.delete(fid);
+  localStorage.setItem('closedFolders', JSON.stringify([...s]));
+  hist.querySelector(`.fold[data-fold="${fid}"]`)?.classList.toggle('closed', closed && !$('q').value.trim());
+}
+// 開合只切換樣式、不重畫清單，才有收合動畫，捲動位置也不會跳
+function toggleFolder(fid){ setClosed(fid, !closedSet().has(fid)); }
+// 資料夾順序：拖曳排過就照排的順序（pos），還沒排過照名稱
+function sortFolders(list){
+  return list.slice().sort((a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9) || a.name.localeCompare(b.name, 'zh-Hant'));
+}
+// 資料夾裡的論文：新加入（還沒排過）的在最上面，其餘照拖曳排的順序
+function folderPapers(fid, items){
+  return items.filter(m => folderOf(m) === fid)
+    .sort((a, b) => (a.pos ?? -1) - (b.pos ?? -1) || (b.created || '').localeCompare(a.created || ''));
 }
 // 沒放資料夾的論文依加入日期分組：今天、昨天、11 月 25 日（週二）
 function dayLabel(iso){
@@ -1060,21 +1088,24 @@ function paperLi(m, inFolder){
     <i class="dot ${c}"></i><div style="min-width:0;flex:1"><div class="t">${esc(displayName(m))}</div><div class="d">${fmtDate(m.created)} · ${l}</div>
     ${c==='run' ? `<div class="mini"><i style="width:${m.progress||2}%"></i></div>` : ''}</div></li>`;
 }
+let HIST_PENDING = false;
 function renderHist(){
+  if (DRAG.length || DRAGF) { HIST_PENDING = true; return; }  // 拖曳途中不重畫，放開後再畫
+  HIST_PENDING = false;
   for (const id of [...SEL]) if (!HIST.some(m => m.id === id)) SEL.delete(id);  // 已刪除的論文移出選取
   const q = $('q').value.trim().toLowerCase();
   const items = q ? HIST.filter(m => [fileName(m), m.title, m.title_zh].some(s => (s||'').toLowerCase().includes(q))) : HIST;
-  const closed = closedSet(), cur = HIST.find(m => m.id === current);
+  const closed = closedSet();
   let html = '';
   for (const f of FOLDERS) {
-    const ps = items.filter(m => folderOf(m) === f.id);
+    const ps = folderPapers(f.id, items);
     if (q && !ps.length) continue;
-    // 搜尋時、或正在看的論文在裡面時，自動展開
-    const open = q || !closed.has(f.id) || (cur && folderOf(cur) === f.id);
-    html += `<li class="grp${open ? '' : ' closed'}" data-f="${f.id}" onclick="toggleFolder('${f.id}')" title="${esc(f.name)}">
+    const open = q || !closed.has(f.id);  // 搜尋時全部展開
+    html += `<li class="fold${open ? '' : ' closed'}" data-fold="${f.id}">
+      <div class="grp" data-f="${f.id}" draggable="true" onclick="toggleFolder('${f.id}')" title="${esc(f.name)}（拖曳可以調整順序）" role="button" aria-expanded="${!!open}">
       <span class="chev">${ic('chevD',14)}</span><span class="fic">${ic('folder',15)}</span><span class="nm">${esc(f.name)}</span><span class="cnt">${HIST.filter(m => folderOf(m) === f.id).length}</span>
-      <button class="more" onclick="event.stopPropagation();folderMenu(event,'${f.id}')" aria-label="分類資料夾選項">${ic('dots',16)}</button></li>`;
-    if (open) html += ps.map(m => paperLi(m, true)).join('') || `<li class="fempty" data-f="${f.id}">空的，把論文拖到這裡</li>`;
+      <button class="more" onclick="event.stopPropagation();folderMenu(event,'${f.id}')" aria-label="分類資料夾選項" draggable="false">${ic('dots',16)}</button></div>
+      <div class="fbody"><ul>${ps.map(m => paperLi(m, true)).join('') || `<li class="fempty" data-f="${f.id}">空的，把論文拖到這裡</li>`}</ul></div></li>`;
   }
   const loose = items.filter(m => !folderOf(m));
   if (FOLDERS.length && (loose.length || !q)) html += `<li class="sec" data-f="">未分類（依加入日期）</li>`;
@@ -1095,7 +1126,7 @@ function renderHist(){
 // SEL、anchor 宣告在檔案前面的全域區
 // 只有「正在看的那篇」被選時不另外上色，維持原本的開啟樣式
 const isSel = id => SEL.has(id) && !(SEL.size === 1 && id === current);
-const visibleIds = () => [...$('hist').querySelectorAll('li.paper')].map(li => li.dataset.id);
+const visibleIds = () => [...$('hist').querySelectorAll('li.paper')].filter(li => !li.closest('.fold.closed')).map(li => li.dataset.id);
 function paperClick(e, id){
   if (e.shiftKey) {
     const ids = visibleIds();
@@ -1138,12 +1169,25 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// ---- 拖曳：拖已選取的論文會一起移；可以放在資料夾標題、資料夾裡的任何一篇、或「未分類」區
-let dragTarget, openTimer = null;
+// ---- 拖曳
+// 論文：拖到資料夾裡兩篇之間＝放進去並排在那個位置；拖到資料夾標題＝放進去排最上面；拖到「未分類」＝移出資料夾
+// 資料夾：拖曳標題調整上下順序
+// 拖已選取的論文會一起移。放開後畫面立刻更新，再在背景存檔。
+let dragTarget = null, openTimer = null;
 const hist = $('hist');
-function clearDropMarks(){ hist.querySelectorAll('.drop-on,.drop-zone').forEach(x => x.classList.remove('drop-on','drop-zone')); }
-function endDrag(){ DRAG = []; dragTarget = undefined; clearTimeout(openTimer); clearDropMarks(); hist.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); }
+function clearDropMarks(){ hist.querySelectorAll('.drop-on,.drop-zone,.ins-before,.ins-after').forEach(x => x.classList.remove('drop-on','drop-zone','ins-before','ins-after')); }
+function endDrag(){
+  DRAG = []; DRAGF = null; dragTarget = null; clearTimeout(openTimer); clearDropMarks();
+  hist.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging'));
+  if (HIST_PENDING) renderHist();
+}
 hist.addEventListener('dragstart', e => {
+  const g = e.target.closest('.grp');
+  if (g) {
+    DRAGF = g.dataset.f; g.parentNode.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'folder:' + DRAGF);
+    return;
+  }
   const li = e.target.closest('li.paper'); if (!li) return;
   const id = li.dataset.id;
   DRAG = SEL.has(id) && SEL.size > 1 ? visibleIds().filter(x => SEL.has(x)) : [id];
@@ -1152,58 +1196,109 @@ hist.addEventListener('dragstart', e => {
   DRAG.forEach(x => hist.querySelector(`li.paper[data-id="${x}"]`)?.classList.add('dragging'));
   e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', DRAG.join(','));
   if (DRAG.length > 1) {
-    const g = document.createElement('div'); g.className = 'drag-ghost'; g.textContent = `${DRAG.length} 篇論文`;
-    document.body.appendChild(g); e.dataTransfer.setDragImage(g, 16, 16); setTimeout(() => g.remove(), 0);
+    const gh = document.createElement('div'); gh.className = 'drag-ghost'; gh.textContent = `${DRAG.length} 篇論文`;
+    document.body.appendChild(gh); e.dataTransfer.setDragImage(gh, 16, 16); setTimeout(() => gh.remove(), 0);
   }
 });
-// 拖曳中清單會重畫（自動展開資料夾），原本的元素可能已不在，所以掛在 document 上
-document.addEventListener('dragend', () => { if (DRAG.length) endDrag(); });
+document.addEventListener('dragend', () => { if (DRAG.length || DRAGF) endDrag(); });
+const upperHalf = (el, y) => { const r = el.getBoundingClientRect(); return y < r.top + r.height / 2; };
+// 算出現在放開的話會放到哪裡
+function dropTarget(e){
+  const el = e.target.closest ? e.target.closest('li.paper, .grp, li.fempty, li.sec, li.day, li.fold') : null;
+  if (DRAGF) {
+    const fold = el && el.closest('li.fold');
+    if (fold) {
+      const fid = fold.dataset.fold, head = fold.querySelector('.grp');
+      const before = el.classList.contains('grp') ? upperHalf(head, e.clientY) : false;
+      return {kind: 'folder', fid, before, mark: before ? [head, 'ins-before'] : [fold, 'ins-after']};
+    }
+    const last = [...hist.querySelectorAll('li.fold')].pop();  // 拖到下面「未分類」區：排到最後
+    return last ? {kind: 'folder', fid: last.dataset.fold, before: false, mark: [last, 'ins-after']} : null;
+  }
+  if (!el) return null;
+  if (el.classList.contains('paper') && el.dataset.f) {
+    const before = upperHalf(el, e.clientY);
+    return {kind: 'into', fid: el.dataset.f, at: el.dataset.id, before, mark: [el, before ? 'ins-before' : 'ins-after']};
+  }
+  if (el.classList.contains('grp')) return {kind: 'into', fid: el.dataset.f, at: null, before: true, mark: [el, 'drop-on']};
+  if (el.classList.contains('fempty')) return {kind: 'into', fid: el.dataset.f, at: null, before: true, mark: [el, 'drop-on']};
+  if (!FOLDERS.length) return null;  // 沒有資料夾時「未分類」不是有意義的目標
+  return {kind: 'out', fid: '', mark: [hist.querySelector('li.sec'), 'drop-on']};
+}
+const tKey = t => t ? [t.kind, t.fid, t.at, t.before].join('|') : '';
 hist.addEventListener('dragover', e => {
-  if (!DRAG.length) return;
+  if (!DRAG.length && !DRAGF) return;
   e.preventDefault();
   // 靠近上下邊緣時自動捲動
   const r = hist.getBoundingClientRect(), edge = 48;
   if (e.clientY < r.top + edge) hist.scrollTop -= Math.ceil((r.top + edge - e.clientY) / 4);
   else if (e.clientY > r.bottom - edge) hist.scrollTop += Math.ceil((e.clientY - r.bottom + edge) / 4);
-  const t = e.target.closest('li[data-f]');
-  const fid = t ? t.dataset.f : undefined;
-  // 沒有資料夾時「未分類」不是有意義的目標
-  const valid = fid !== undefined && (fid || FOLDERS.length);
-  e.dataTransfer.dropEffect = valid ? 'move' : 'none';
-  if ((valid ? fid : undefined) === dragTarget) return;
-  dragTarget = valid ? fid : undefined; clearDropMarks(); clearTimeout(openTimer);
-  if (!valid) return;
-  const head = fid ? hist.querySelector(`li.grp[data-f="${fid}"]`) : hist.querySelector('li.sec');
-  head?.classList.add('drop-on');
-  hist.querySelectorAll(`li.paper[data-f="${fid}"],li.fempty[data-f="${fid}"]`).forEach(x => x.classList.add('drop-zone'));
-  // 停在收合的資料夾上一下，就自動展開
-  if (head?.classList.contains('closed')) openTimer = setTimeout(() => {
-    const s = closedSet(); s.delete(fid); localStorage.setItem('closedFolders', JSON.stringify([...s]));
-    const keep = dragTarget; renderHist(); dragTarget = undefined;  // 重畫後重新標示
-    if (keep === fid) hist.querySelector(`li.grp[data-f="${fid}"]`)?.classList.add('drop-on');
-  }, 600);
+  const t = dropTarget(e);
+  e.dataTransfer.dropEffect = t ? 'move' : 'none';
+  if (tKey(t) === tKey(dragTarget)) return;
+  dragTarget = t; clearDropMarks(); clearTimeout(openTimer);
+  if (!t) return;
+  t.mark[0]?.classList.add(t.mark[1]);
+  if (t.kind === 'out') hist.querySelectorAll('li.paper[data-f=""]').forEach(x => x.classList.add('drop-zone'));
+  // 停在收合的資料夾標題上一下，就自動展開
+  const fold = t.kind === 'into' && hist.querySelector(`.fold[data-fold="${t.fid}"]`);
+  if (fold && fold.classList.contains('closed')) openTimer = setTimeout(() => setClosed(t.fid, false), 450);
 });
-hist.addEventListener('dragleave', e => { if (DRAG.length && !hist.contains(e.relatedTarget)) { dragTarget = undefined; clearTimeout(openTimer); clearDropMarks(); } });
+hist.addEventListener('dragleave', e => {
+  if ((DRAG.length || DRAGF) && !hist.contains(e.relatedTarget)) { dragTarget = null; clearTimeout(openTimer); clearDropMarks(); }
+});
 hist.addEventListener('drop', e => {
-  if (!DRAG.length) return;
+  if (!DRAG.length && !DRAGF) return;
   e.preventDefault(); e.stopPropagation();
-  const t = e.target.closest('li[data-f]'), ids = DRAG;
+  const t = dropTarget(e), ids = DRAG, fdrag = DRAGF;
   endDrag();
-  if (!t || (!t.dataset.f && !FOLDERS.length)) return;
-  const fid = t.dataset.f || null;
-  const todo = ids.filter(id => folderOf(HIST.find(m => m.id === id) || {}) !== fid);
-  if (todo.length) moveTo(todo, fid); else renderHist();
+  if (!t) return;
+  if (fdrag) return reorderFolder(fdrag, t.fid, t.before);
+  if (t.kind === 'out') {
+    const todo = ids.filter(id => folderOf(HIST.find(m => m.id === id) || {}));
+    if (todo.length) moveTo(todo, null);
+    return;
+  }
+  // 放進資料夾的某個位置：算出資料夾裡全部論文的新順序
+  const order = folderPapers(t.fid, HIST).map(m => m.id).filter(id => !ids.includes(id));
+  let k = t.at ? order.indexOf(t.at) : 0;
+  if (k < 0) k = order.length; else if (t.at && !t.before) k++;
+  order.splice(k, 0, ...ids);
+  const same = folderPapers(t.fid, HIST).map(m => m.id).join() === order.join();
+  if (!same) moveTo(ids, t.fid, order);
 });
+function reorderFolder(fid, ref, before){
+  if (fid === ref) return;
+  const ids = FOLDERS.map(f => f.id).filter(x => x !== fid);
+  let k = ids.indexOf(ref); k = k < 0 ? ids.length : before ? k : k + 1;
+  ids.splice(k, 0, fid);
+  if (ids.join() === FOLDERS.map(f => f.id).join()) return;
+  const old = FOLDERS;
+  FOLDERS = ids.map((x, n) => ({...FOLDERS.find(f => f.id === x), pos: n}));  // 先更新畫面
+  renderHist(); renderFolderSel();
+  api('/api/folders/order', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids})})
+    .catch(e => { FOLDERS = old; renderHist(); toast('沒有存到新的順序：' + e.message); });
+}
 
-async function moveTo(ids, fid){
+async function moveTo(ids, fid, order){
+  // 先在畫面上移過去，再在背景存檔；存檔失敗再改回來
+  const moving = new Set(ids), changedFolder = ids.some(id => folderOf(HIST.find(m => m.id === id) || {}) !== fid);
+  HIST = HIST.map(m => {
+    if (order && order.includes(m.id)) return {...m, folder: fid, pos: order.indexOf(m.id)};
+    if (!moving.has(m.id)) return m;
+    const x = {...m, folder: fid || undefined};
+    if (!fid || folderOf(m) !== fid) delete x.pos;
+    return x;
+  });
+  if (fid) { const s = closedSet(); s.delete(fid); localStorage.setItem('closedFolders', JSON.stringify([...s])); }
+  if (SEL.size > 1) { SEL = current ? new Set([current]) : new Set(); anchor = current; }
+  renderHist(); if (current) paintFolderBtn();
+  const name = fid ? (FOLDERS.find(f => f.id === fid) || {}).name : '未分類';
+  if (changedFolder) toast(ids.length > 1 ? `已把 ${ids.length} 篇移到「${name}」` : `已移到「${name}」`);
   try {
-    await api('/api/jobs/move', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids, folder: fid})});
-    if (fid) { const s = closedSet(); s.delete(fid); localStorage.setItem('closedFolders', JSON.stringify([...s])); }
-    const name = fid ? (FOLDERS.find(f => f.id === fid) || {}).name : '未分類';
-    toast(ids.length > 1 ? `已把 ${ids.length} 篇移到「${name}」` : `已移到「${name}」`);
-    if (SEL.size > 1) { SEL = current ? new Set([current]) : new Set(); anchor = current; }
-    await loadHist(); if (current) paintFolderBtn();
-  } catch(e){ toast(e.message); }
+    await api('/api/jobs/move', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids, folder: fid, order})});
+  } catch(e){ toast('沒有移成功：' + e.message); }
+  loadHist().catch(() => {});
 }
 function askName(title, value=''){
   return new Promise(res => {
@@ -1309,6 +1404,8 @@ function showNew(){
 
 // ---- job
 async function openJob(id){
+  const fm = folderOf(HIST.find(m => m.id === id) || {});
+  if (fm && closedSet().has(fm)) setClosed(fm, false);
   current = id; clearTimeout(timer); SEL = new Set([id]); anchor = id;
   $('newView').classList.add('hide'); $('jobView').classList.remove('hide');
   toggleSide(false); $('main').scrollTop = 0;
