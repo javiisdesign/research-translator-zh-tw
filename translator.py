@@ -8,11 +8,26 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-import anthropic
-
 import providers
+
+
+RETRANSLATE_CHUNK = 12  # 重翻段落時，一次請 AI 翻幾段
+
+
+class _LazyAnthropic:
+    """anthropic 套件有上千個小檔案，剛開機時光載入就要 5 到 40 秒，拖慢工具開啟。
+    只有「Claude API 金鑰」這個翻譯方式會用到，所以等真的用到時才載入。"""
+
+    def __getattr__(self, name):
+        import anthropic as real
+        globals()["anthropic"] = real
+        return getattr(real, name)
+
+
+anthropic = _LazyAnthropic()
 
 MODELS = {
     "claude-opus-5-5": {"name": "Claude Opus 5.5（品質最好，預設）", "in": 4.0, "out": 20.0},
@@ -265,15 +280,17 @@ class Translator:
 
 
     def retranslate(self, blocks: list[dict], glossary: list[dict] | None = None, note: str = "",
-                    chunk: int = 12) -> dict[str, str]:
+                    chunk: int = 0, progress=None) -> dict[str, str]:
         """使用者覺得翻得不好的段落重翻一次。
         blocks: [{id, text, kind, old(上一版譯文), before, after(前後文)}] → {id: 中文}"""
         gloss = ""
         if glossary:
             gloss = "請統一使用以下譯名：\n" + "\n".join(f"- {g['en']} → {g['zh']}" for g in glossary) + "\n\n"
         extra = f"讀者對這次重翻的補充要求（優先遵守）：{note}\n\n" if note else ""
+        chunk = chunk or RETRANSLATE_CHUNK
         result: dict[str, str] = {}
         errors = []
+        total = -(-len(blocks) // chunk)
         for i in range(0, len(blocks), chunk):
             part = blocks[i:i + chunk]
             payload = [{"id": b["id"], "type": b.get("kind", "body"), "text": b["text"],
@@ -295,6 +312,8 @@ class Translator:
                 result.update({it["id"]: clean_zh(it["zh"]) for it in data["items"]})
             except Exception as e:
                 errors.append(str(e))
+            if progress:
+                progress(i // chunk + 1, total)
         if errors and not result:
             raise RuntimeError(errors[0])
         return result
@@ -317,7 +336,7 @@ def quota_exhausted(e: Exception) -> bool:
         return not e.billing
     if isinstance(e, (providers.ModelUnavailable, providers.ModelBusy)):
         return True
-    if isinstance(e, anthropic.RateLimitError):
+    if "anthropic" in sys.modules and isinstance(e, sys.modules["anthropic"].RateLimitError):
         return True
     msg = str(e)
     return "使用上限" in msg and "已達到" in msg

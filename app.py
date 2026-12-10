@@ -25,42 +25,62 @@ PORT = 5173
 def _single_instance() -> None:
     """同一時間只跑一份工具。在載入其他大型套件之前先檢查，第二次點開時才能馬上判斷。
     - 工具已經開著一陣子：直接在瀏覽器再開一個視窗
-    - 工具剛啟動、還在準備（例如使用者連點兩下）：什麼都不做，避免一次跳出兩個視窗"""
-    if os.name == "nt":
-        import ctypes
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        globals()["_MUTEX"] = k32.CreateMutexW(None, False, "Local\\PaperTranslator" + str(PORT))
-        if ctypes.get_last_error() != 183:  # 183 = 已經有另一份在執行
-            return
-    else:
-        # Mac：用檔案鎖判斷；程式結束時系統會自動放開
-        import fcntl
-        d = Path(__file__).resolve().parent / "data"
-        d.mkdir(exist_ok=True)
-        f = open(d / "app.lock", "w")
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            f.close()  # 已經有另一份在執行
-        else:
-            globals()["_LOCK"] = f
-            try:
-                os.setpgrp()  # 自己當一個程序群組，關閉時才能連同開出來的子程式一起結束
-            except OSError:
-                pass
-            return
+    - 工具剛啟動、還在準備（例如使用者連點兩下）：什麼都不做，避免一次跳出兩個視窗
+    - 另一份正在關閉（例如剛關掉瀏覽器分頁）：等它關好，由這一份接手啟動，不會點了沒反應"""
+    if _take_lock():
+        return
     import urllib.request
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/uptime", timeout=3) as r:
-            up = json.loads(r.read()).get("uptime", 0)
-        if up > 15:
-            webbrowser.open(f"http://127.0.0.1:{PORT}")
-    except Exception:
-        pass  # 還在啟動中，等一下它自己會打開瀏覽器
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/uptime", timeout=3) as r:
+                up = json.loads(r.read()).get("uptime", 0)
+            if up > 15:
+                webbrowser.open(f"http://127.0.0.1:{PORT}")
+            sys.exit(0)  # 還在啟動中的那份，好了之後會自己打開瀏覽器
+        except (OSError, ValueError):
+            pass
+        time.sleep(1)
+        if _take_lock():  # 原本那份已經結束了：換這一份啟動
+            return
     sys.exit(0)
 
 
+def _take_lock() -> bool:
+    """搶「正在執行」的標記，搶到代表目前沒有別份在跑。"""
+    if os.name == "nt":
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        old = globals().pop("_MUTEX", None)
+        if old:
+            k32.CloseHandle(old)
+        globals()["_MUTEX"] = k32.CreateMutexW(None, False, "Local\\PaperTranslator" + str(PORT))
+        return ctypes.get_last_error() != 183  # 183 = 已經有另一份在執行
+    # Mac：用檔案鎖判斷；程式結束時系統會自動放開
+    import fcntl
+    d = Path(__file__).resolve().parent / "data"
+    d.mkdir(exist_ok=True)
+    f = open(d / "app.lock", "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()  # 已經有另一份在執行
+        return False
+    globals()["_LOCK"] = f
+    try:
+        os.setpgrp()  # 自己當一個程序群組，關閉時才能連同開出來的子程式一起結束
+    except OSError:
+        pass
+    return True
+
+
 if __name__ == "__main__":
+    # 隱藏執行時（沒有黑色視窗），訊息寫進記錄檔；要在載入其他套件前打開，套件出錯時才看得到原因
+    if sys.stdout is None or sys.stderr is None or "--log" in sys.argv:
+        (Path(__file__).resolve().parent / "data").mkdir(exist_ok=True)
+        _log = open(Path(__file__).resolve().parent / "data" / "app.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = _log
+        print(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} 啟動 =====")
     _single_instance()
 
 import httpx
@@ -75,7 +95,7 @@ DATA = BASE / "data"
 JOBS = DATA / "jobs"
 CONFIG = DATA / "config.json"
 JOBS.mkdir(parents=True, exist_ok=True)
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
@@ -361,6 +381,22 @@ def save_meta(path: Path, meta: dict) -> None:
     except Exception:
         pass
     path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), "utf-8")
+    bump(path.parent.name)
+
+
+# ------------------------------------------------------------------ 讓畫面主動更新
+# 每次論文的狀態、進度、資料夾有變化就把計數加一；網頁定時問 /api/pulse，
+# 數字變了才去重新抓清單或這篇論文，不用使用者自己按重新整理。
+REV = {"n": 0}
+JOB_REV: dict[str, int] = {}
+REV_LOCK = threading.Lock()
+
+
+def bump(jid: str | None = None) -> None:
+    with REV_LOCK:
+        REV["n"] += 1
+        if jid:
+            JOB_REV[jid] = REV["n"]
 
 
 def job_dir(jid: str) -> Path:
@@ -374,6 +410,7 @@ def set_status(jid, stage, pct, **extra):
     if st.get("stage") != stage:  # 記下這一步從什麼時候開始，畫面才能顯示已經等了多久
         st["since"] = time.time()
     st.update(stage=stage, percent=pct, **extra)
+    bump(jid)
 
 
 PDF_TIP = "建議：用瀏覽器打開這個連結，手動下載 PDF 後，再把 PDF 檔拖進工具處理，這是最穩定的方式。"
@@ -741,9 +778,29 @@ def rebuild_outputs(d: Path, meta: dict, result: dict, changed: dict[str, str]) 
     return warn
 
 
+# 正在重翻段落的論文：{jid: {token, state(running/done/error), kind, ids, total, chunks, done_chunks,
+#                            stage, started, finished, result, error}}
+# 重翻可能要好幾分鐘，所以在背景做；網頁從 /api/jobs/<jid> 的 edit 看進度，做完後套用 result。
+EDITS: dict[str, dict] = {}
+
+
+def edit_view(jid: str) -> dict | None:
+    e = EDITS.get(jid)
+    if not e:
+        return None
+    out = {k: v for k, v in e.items() if k != "ids"}
+    out["waited"] = int((e.get("finished") or time.time()) - e["started"])
+    return out
+
+
+def edit_running(jid: str) -> bool:
+    return (EDITS.get(jid) or {}).get("state") == "running"
+
+
 @app.post("/api/jobs/<jid>/retranslate_blocks")
 def retranslate_blocks(jid):
-    """重新翻譯指定的幾段（或所有沒翻到的段落），可以附上補充要求。"""
+    """重新翻譯指定的幾段（或所有沒翻到的段落），可以附上補充要求。
+    收到要求後馬上回應，實際翻譯在背景進行，進度放在 EDITS。"""
     d = job_dir(jid)
     body = request.get_json(force=True)
     with QUEUE_LOCK:
@@ -757,7 +814,7 @@ def retranslate_blocks(jid):
         return jsonify(message=why), 400
     lock = EDIT_LOCKS.setdefault(jid, threading.Lock())
     if not lock.acquire(blocking=False):
-        return jsonify(message="這篇有其他段落正在重翻，請稍候再試"), 409
+        return jsonify(message="這篇有其他段落正在重翻，等它完成後再試"), 409
     try:
         result = json.loads((d / "result.json").read_text("utf-8"))
         flat = [b for p in result["pages"] for b in p]
@@ -767,8 +824,10 @@ def retranslate_blocks(jid):
         else:
             ids = [i for i in body.get("ids") or [] if i in by_id]
         if not ids:
+            lock.release()
             return jsonify(message="沒有需要重新翻譯的段落"), 400
         if len(ids) > 400:
+            lock.release()
             return jsonify(message="一次最多重翻 400 段，請改用「重新翻譯整篇」"), 400
         note = (body.get("note") or "").strip()[:1000]
         # 附上前後段當上下文，讓被切開的句子也能翻得通順
@@ -782,24 +841,44 @@ def retranslate_blocks(jid):
         cfg = load_config()
         m = model_for(backend(), cfg)
         t = tr.Translator(api_key(), m, backend(), fallback_chain(backend(), m, cfg))
+    except Exception:
+        lock.release()
+        raise
+    chunks = -(-len(todo) // tr.RETRANSLATE_CHUNK)
+    token = uuid.uuid4().hex[:8]
+    EDITS[jid] = {"token": token, "state": "running", "kind": "missing" if body.get("missing") else "blocks",
+                  "ids": ids, "busy": ids, "total": len(ids), "chunks": chunks, "done_chunks": 0,
+                  "stage": "翻譯中", "started": time.time(), "finished": None, "result": None, "error": None}
+    bump(jid)
+    threading.Thread(target=_run_edit, args=(jid, d, result, flat, by_id, ids, todo, note, t, lock),
+                     daemon=True).start()
+    return jsonify(ok=True, started=True, token=token, total=len(ids), chunks=chunks)
+
+
+def _run_edit(jid, d, result, flat, by_id, ids, todo, note, t, lock) -> None:
+    e = EDITS[jid]
+
+    def prog(done, total):
+        e["done_chunks"] = done
+        bump(jid)
+
+    try:
         glossary = (result.get("summary") or {}).get("glossary")
-        try:
-            zh = t.retranslate(todo, glossary, note)
-        except Exception as e:
-            traceback.print_exc()
-            return jsonify(message=f"重新翻譯失敗：{e}"), 500
+        zh = t.retranslate(todo, glossary, note, progress=prog)
         old = {i: by_id[i].get("zh", "") for i in ids}
         zh = {i: v for i, v in zh.items() if i in old and v.strip()}  # 只收這次要求重翻的段落
         for i, text in zh.items():
-            if i in old and text.strip():
-                by_id[i]["zh"] = text.strip()
-                by_id[i]["translate"] = True
-        changed = {i: old[i] for i in zh if i in old}
+            by_id[i]["zh"] = text.strip()
+            by_id[i]["translate"] = True
+        changed = {i: old[i] for i in zh}
+        meta = json.loads((d / "meta.json").read_text("utf-8"))  # 重讀一次：翻譯期間可能有其他變動
+        e["stage"] = "更新中文 PDF 與筆記"
+        bump(jid)
         try:
             warn = rebuild_outputs(d, meta, result, changed)
-        except Exception as e:  # PDF 更新失敗不影響網頁上的譯文
+        except Exception as ex:  # PDF 更新失敗不影響網頁上的譯文
             traceback.print_exc()
-            warn = f"網頁上的譯文已更新，但中文 PDF 更新失敗：{e}"
+            warn = f"網頁上的譯文已更新，但中文 PDF 更新失敗：{ex}"
 
         (d / "result.json").write_text(json.dumps(result, ensure_ascii=False), "utf-8")
         (d / "notes.md").write_text(build_markdown(meta, result), "utf-8")
@@ -811,13 +890,21 @@ def retranslate_blocks(jid):
         meta["edited"] = datetime.now().isoformat(timespec="seconds")
         if t.switches:
             meta["model_switches"] = meta.get("model_switches", []) + t.switches
-        save_meta(d / "meta.json", meta)
         switched = (f"「{t.switches[0]['from']}」額度用完或目前太忙，這次改用「{t.model}」重翻。") if t.switches else ""
-        return jsonify(ok=True, switched=switched, updated={i: by_id[i]["zh"] for i in zh if i in by_id},
-                       failed=[i for i in ids if i not in zh], warning=warn,
-                       missing_blocks=meta["missing_blocks"])
+        e["result"] = dict(switched=switched, updated={i: by_id[i]["zh"] for i in zh},
+                           failed=[i for i in ids if i not in zh], warning=warn,
+                           missing_blocks=meta["missing_blocks"])
+        save_meta(d / "meta.json", meta)
+        e["state"] = "done"
+    except Exception as ex:
+        traceback.print_exc()
+        e["state"] = "error"
+        e["error"] = f"重新翻譯失敗：{ex}"
     finally:
+        e["finished"] = time.time()
+        e["busy"] = []
         lock.release()
+        bump(jid)
 
 
 def enqueue(jid: str) -> None:
@@ -842,6 +929,7 @@ def worker() -> None:
         with QUEUE_LOCK:
             if QUEUE and QUEUE[0] == jid:
                 QUEUE.pop(0)
+        bump(jid)
 
 
 def requeue_unfinished() -> None:
@@ -917,6 +1005,7 @@ def load_folders() -> list[dict]:
 
 def save_folders(items: list[dict]) -> None:
     FOLDERS.write_text(json.dumps(items, ensure_ascii=False, indent=2), "utf-8")
+    bump()
 
 
 def clean_folder_name(name) -> str:
@@ -968,6 +1057,7 @@ def _set_folder(jid: str, fid: str | None) -> None:
     else:
         m.pop("folder", None)
     p.write_text(json.dumps(m, ensure_ascii=False, indent=2), "utf-8")
+    bump(jid)
 
 
 @app.delete("/api/folders/<fid>")
@@ -1045,7 +1135,7 @@ def create_job():
                 "base_name": base_name_for(kind, item),
                 # 同一批用微秒排序，確保清單順序和加入順序一致
                 "created": datetime.now().isoformat(timespec="microseconds")}
-        (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), "utf-8")
+        save_meta(d / "meta.json", meta)
         enqueue(jid)
         ids.append(jid)
     if not ids:
@@ -1059,6 +1149,8 @@ def retry_job(jid):
     meta = json.loads((d / "meta.json").read_text("utf-8"))
     if meta["status"] in ("queued", "running"):
         return jsonify(ok=True)
+    if edit_running(jid):
+        return jsonify(message="這篇正在重翻段落，請等它完成後再整篇重新翻譯"), 400
     if not meta["options"].get("url") and not (d / "original.pdf").exists():
         return jsonify(message="找不到原始 PDF，請重新上傳"), 400
     body = request.get_json(silent=True) or {}
@@ -1075,7 +1167,7 @@ def retry_job(jid):
     for k in ("missing_blocks", "usage", "cost_usd", "finished", "model_switches"):
         meta.pop(k, None)
     meta.update(status="queued", error=None)
-    (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), "utf-8")
+    save_meta(d / "meta.json", meta)
     STATUS.pop(jid, None)
     enqueue(jid)
     return jsonify(ok=True)
@@ -1094,9 +1186,18 @@ def stop_job(jid):
         QUEUE.remove(jid)
     meta = json.loads((d / "meta.json").read_text("utf-8"))
     meta["status"] = "stopped"
-    (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), "utf-8")
+    save_meta(d / "meta.json", meta)
     STATUS.pop(jid, None)
     return jsonify(ok=True)
+
+
+@app.get("/api/pulse")
+def api_pulse():
+    """網頁每 1 到 3 秒問一次：有沒有東西變了（rev），哪幾篇變了（jobs），現在有沒有工作在跑（busy）。
+    boot 是這次啟動的時間，工具重開過的話網頁會整個重新抓一次。"""
+    with REV_LOCK:
+        return jsonify(boot=STARTED, rev=REV["n"], jobs=JOB_REV,
+                       busy=bool(QUEUE) or any(e["state"] == "running" for e in EDITS.values()))
 
 
 @app.get("/api/queue")
@@ -1122,6 +1223,9 @@ def list_jobs():
                 m["stopping"] = m["id"] in STOP
         elif m.get("status") in ("queued", "running"):
             m["status"] = "stopped"  # 程式被關掉而中斷
+        e = EDITS.get(m["id"])
+        if e and e["state"] == "running":
+            m["editing"] = {"total": e["total"], "chunks": e["chunks"], "done_chunks": e["done_chunks"]}
         items.append(m)
     items.sort(key=lambda m: m["created"], reverse=True)
     return jsonify(items)
@@ -1139,7 +1243,7 @@ def get_job(jid):
     if st and st.get("since"):
         st = {**st, "waited": int(time.time() - st["since"])}
     out = {"meta": meta, "status": st, "stopping": jid in STOP,
-           "queue_pos": QUEUE.index(jid) if jid in QUEUE else None}
+           "queue_pos": QUEUE.index(jid) if jid in QUEUE else None, "edit": edit_view(jid)}
     if meta["status"] == "done":
         out["result"] = json.loads((d / "result.json").read_text("utf-8"))
         out["files"] = {k: (d / k).exists() for k in
@@ -1155,9 +1259,13 @@ def delete_job(jid):
             QUEUE.remove(jid)
         elif jid in QUEUE:
             return jsonify(message="這篇正在處理中，請等它完成後再刪除"), 400
+    if jid in EDITS and EDITS[jid]["state"] == "running":
+        return jsonify(message="這篇正在重翻段落，請等它完成後再刪除"), 400
     if d.exists():
         shutil.rmtree(d)
     STATUS.pop(jid, None)
+    EDITS.pop(jid, None)
+    bump(jid)
     return jsonify(ok=True)
 
 
@@ -1218,13 +1326,26 @@ def batch_zip(bid):
 
 
 def shrink_old_pdfs() -> None:
-    """舊版產生的中文 PDF 會重複嵌入整套中文字型（可達數百 MB），啟動時在背景幫忙縮小。"""
+    """舊版產生的中文 PDF 會重複嵌入整套中文字型（可達數百 MB），啟動時在背景幫忙縮小。
+    每個檔案只檢查一次（記在 data/shrunk.json）：原文本來就很大的論文縮不小，不用每次開啟都重做。
+    等工具開好、畫面出來之後才開始，避免拖慢開啟速度。"""
+    time.sleep(30)
     import pymupdf
+    done_path = DATA / "shrunk.json"
+    try:
+        done = json.loads(done_path.read_text("utf-8"))
+    except Exception:
+        done = {}
     for d in JOBS.iterdir():
         for name in ("translated.pdf", "side_by_side.pdf"):
             f = d / name
             try:
                 if not f.exists() or f.stat().st_size < 20 * 1024 * 1024:
+                    continue
+                key = f"{d.name}/{name}"
+                if done.get(key) == [f.stat().st_size, int(f.stat().st_mtime)]:
+                    continue
+                if d.name in QUEUE or d.name in EDITS:  # 正在處理的論文，下次開啟再說
                     continue
                 tmp = f.with_suffix(".tmp.pdf")
                 doc = pymupdf.open(f)
@@ -1232,8 +1353,13 @@ def shrink_old_pdfs() -> None:
                 doc.save(tmp, garbage=4, deflate=True)
                 doc.close()
                 old = f.stat().st_size
-                tmp.replace(f)
-                print(f"  已縮小 {d.name}/{name}：{old // 1048576} MB → {f.stat().st_size // 1048576} MB")
+                if tmp.stat().st_size < old * 0.9:
+                    tmp.replace(f)
+                    print(f"  已縮小 {key}：{old // 1048576} MB → {f.stat().st_size // 1048576} MB")
+                else:
+                    tmp.unlink()
+                done[key] = [f.stat().st_size, int(f.stat().st_mtime)]
+                done_path.write_text(json.dumps(done, ensure_ascii=False, indent=1), "utf-8")
             except Exception as e:
                 print(f"  縮小 {f} 失敗：{e}")
 
@@ -1345,16 +1471,12 @@ def open_window(url: str) -> None:
 
 
 if __name__ == "__main__":
-    if sys.stdout is None or sys.stderr is None or "--log" in sys.argv:  # 隱藏執行時，訊息寫進記錄檔
-        log = open(DATA / "app.log", "a", encoding="utf-8", buffering=1)
-        sys.stdout = sys.stderr = log
-        print(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} 啟動 =====")
     url = f"http://127.0.0.1:{PORT}"
     if port_in_use(PORT):
         print("  工具已經在執行中，直接在瀏覽器打開。")
         open_window(url)
         sys.exit(0)
-    threading.Thread(target=shrink_old_pdfs, daemon=True).start()
+    threading.Thread(target=shrink_old_pdfs, daemon=True).start()  # 30 秒後才開始
     threading.Thread(target=worker, daemon=True).start()
     requeue_unfinished()
     print(f"\n  論文翻譯整理工具 v{VERSION} 已啟動：{url}\n  關閉瀏覽器分頁後會自動停止，正在翻譯的論文也會中斷，下次開啟時重新處理。\n")

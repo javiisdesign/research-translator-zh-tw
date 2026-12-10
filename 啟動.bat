@@ -40,7 +40,7 @@ rem 它會從自己所在的資料夾找程式，所以整個資料夾搬家後�
 set "CSC=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if not exist "%CSC%" set "CSC=%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
 set "LAUNCHER_OK=0"
-if exist "%CSC%" "%CSC%" /nologo /target:winexe /codepage:65001 /optimize /win32icon:static\favicon.ico /out:"開啟論文翻譯工具.exe" /r:System.Windows.Forms.dll tools\launcher.cs >nul 2>nul && set "LAUNCHER_OK=1"
+if exist "%CSC%" "%CSC%" /nologo /target:winexe /codepage:65001 /optimize /win32icon:static\favicon.ico /out:"開啟論文翻譯工具.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll tools\launcher.cs >nul 2>nul && set "LAUNCHER_OK=1"
 if "%LAUNCHER_OK%"=="1" goto launcherdone
 rem 這台電腦沒有編譯器時，改建一般捷徑（資料夾搬家後要再執行一次 啟動.bat）
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=$env:HERE; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($d+'開啟論文翻譯工具.lnk'); $s.TargetPath=$d+'.venv\Scripts\pythonw.exe'; $s.Arguments=[char]34+$d+'app.py'+[char]34; $s.WorkingDirectory=$d; $s.IconLocation=$d+'static\favicon.ico,0'; $s.Description='開啟論文翻譯整理工具'; $s.Save()"

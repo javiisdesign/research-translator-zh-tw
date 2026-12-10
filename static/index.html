@@ -274,6 +274,23 @@ main{overflow:auto;min-height:0}
 .pct{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px}
 .bar{height:6px;background:var(--sunken);border-radius:99px;overflow:hidden;margin:12px 0 16px}
 .bar i{display:block;height:100%;background:var(--accent);transition:width .6s ease;border-radius:99px}
+/* 還不知道進度時（剛開始、等 AI 回應）：一小段來回跑，表示工具還在動 */
+.bar.indet i{width:30%!important;animation:indet 1.4s ease-in-out infinite}
+@keyframes indet{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+@media (prefers-reduced-motion:reduce){.bar.indet i{animation:none;width:100%!important;opacity:.5}}
+/* 背景重翻段落的進度列 */
+.edit-bar{display:flex;align-items:center;gap:14px;padding:14px 20px;border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.edit-bar .eb-t{flex:1;min-width:0}
+.edit-bar .eb-t b{font-size:14.5px}
+.edit-bar .eb-t small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.edit-bar .bar{margin:10px 0 0}
+.edit-bar > .spin{color:var(--accent);width:18px;height:18px}
+.edit-bar .eb-i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none}
+.edit-bar.ok{border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}.edit-bar.ok .eb-i{background:var(--ok);color:var(--bg)}
+.edit-bar.err{border-color:color-mix(in srgb,var(--danger) 40%,var(--line))}.edit-bar.err .eb-i{background:var(--danger);color:var(--bg)}
+.edit-bar.err small{color:var(--danger)}
+/* 連不到工具程式時的提示 */
+.conn{position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:65;display:flex;align-items:center;gap:8px;background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);padding:8px 16px;border-radius:99px;font-size:14px;box-shadow:var(--shadow-lg)}
 .steps{display:flex;gap:6px 18px;flex-wrap:wrap;list-style:none;padding:0;margin:0 0 14px;font-size:13px;color:var(--muted)}
 .steps li{display:flex;align-items:center;gap:6px}
 .steps .mk{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line-2);display:grid;place-items:center}
@@ -344,6 +361,7 @@ mark{background:color-mix(in srgb,var(--warn) 25%,transparent);color:inherit;bor
 .pair.fresh{animation:fresh 2.4s ease}
 @keyframes fresh{0%{background:color-mix(in srgb,var(--ok) 22%,transparent)}100%{background:transparent}}
 .pair.missing .zh::before{content:"（這段沒有翻到，可以按右邊的 ↻ 重翻）";color:var(--warn);font-size:.85em}
+.pair.busy .zh::before{content:"重新翻譯中… ";color:var(--accent);font-size:.85em;font-weight:600}
 /* 對照閱讀裡的表格：用文字排回表格，每一格上面原文、下面譯文 */
 .tblwrap{overflow-x:auto;margin:6px 0 16px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--panel)}
 table.rtbl{border-collapse:collapse;width:100%;font-size:.88em;line-height:1.55}
@@ -543,7 +561,7 @@ dialog::backdrop{background:rgba(10,10,12,.4);backdrop-filter:blur(4px)}
             </div>
           </div>
           <div class="dd" id="rtMenu">
-            <button onclick="toggleDd(event,'rtMenu')" aria-haspopup="true"><span data-ic="refresh"></span>重新翻譯<span data-ic="chevD" data-s="14"></span></button>
+            <button id="rtMenuBtn" onclick="toggleDd(event,'rtMenu')" aria-haspopup="true"><span data-ic="refresh"></span>重新翻譯<span data-ic="chevD" data-s="14"></span></button>
             <div class="dd-m" role="menu">
               <a href="#" role="menuitem" onclick="hintBlock();return false"><b>重翻某幾段</b><small>在「對照閱讀」把滑鼠移到段落上，按右邊的 ↻</small></a>
               <a href="#" id="rtMissing" role="menuitem" onclick="retranslateMissing();return false"><b>只重翻沒翻到的段落</b><small id="rtMissingN"></small></a>
@@ -561,6 +579,12 @@ dialog::backdrop{background:rgba(10,10,12,.4);backdrop-filter:blur(4px)}
         <ul class="steps" id="pSteps"></ul>
         <div class="row"><span class="muted" style="font-size:13px;flex:1" id="pNote">可以先去做別的事，完成後這頁會自動更新。</span>
           <button id="pStop" onclick="stopJob()"><span data-ic="x"></span><span id="pStopT">停止</span></button></div>
+      </div>
+
+      <div id="editBar" class="card edit-bar hide" role="status" aria-live="polite">
+        <span class="spin" id="ebSpin"></span><span class="eb-i hide" id="ebIc"></span>
+        <div class="eb-t"><b id="ebT"></b><small id="ebS"></small><div class="bar" id="ebBarW"><i id="ebBar" style="width:0"></i></div></div>
+        <button class="icon-btn hide" id="ebX" onclick="dismissEdit()" aria-label="關閉這個提示" title="關閉"><span data-ic="x"></span></button>
       </div>
 
       <div id="jErr" class="card err-card hide">
@@ -648,6 +672,7 @@ dialog::backdrop{background:rgba(10,10,12,.4);backdrop-filter:blur(4px)}
 </dialog>
 
 <div class="toast" id="toast"></div>
+<div class="conn hide" id="connBar" role="status"><span class="spin"></span>連不到工具程式，正在重新連線…（如果一直出現，請重新開啟工具）</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -676,7 +701,7 @@ const ic = (n, s=16) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0
 const paintIcons = (root=document) => root.querySelectorAll('[data-ic]').forEach(el => { el.outerHTML = ic(el.dataset.ic, +el.dataset.s || 16); });
 
 // ---- small helpers
-function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600); }
+function toast(msg, ms){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms || Math.max(2600, msg.length * 120)); }
 function confirmBox(title, text, yes='刪除', danger=true){
   return new Promise(res => {
     const d = $('confirmDlg'); $('cfTitle').textContent = title; $('cfText').textContent = text; $('cfYes').textContent = yes;
@@ -705,7 +730,7 @@ function fmtDate(iso){
   if (d.toDateString() === y.toDateString()) return '昨天 ' + hm;
   return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '/' : '') + (d.getMonth()+1) + '/' + d.getDate();
 }
-async function api(path, opt){ const r = await fetch(path, opt); const j = await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.message || ('錯誤 ' + r.status)); return j; }
+async function api(path, opt){ const r = await fetch(path, opt); const j = await r.json().catch(()=>({})); if(!r.ok) throw Object.assign(new Error(j.message || ('錯誤 ' + r.status)), {status: r.status}); return j; }
 
 // ---- settings
 const BACKEND_DESC = {
@@ -962,7 +987,7 @@ async function start(){
   try {
     const j = await api('/api/jobs', {method:'POST', body: fd});
     files = []; $('url').value = ''; renderFiles();
-    await loadHist();
+    kick(); await loadHist();
     if (j.ids.length === 1) openJob(j.id);
     else showMsg(`已加入 ${j.ids.length} 篇到佇列，會一篇接一篇自動處理，進度看左側清單。` +
       (j.skipped.length ? `<br>略過不是 PDF 的檔案：${j.skipped.map(esc).join('、')}` : '') + '<br>可以繼續加入更多論文。');
@@ -981,6 +1006,7 @@ function setZh(on){ localStorage.setItem('nameMode', on ? 'zh' : 'file'); paintZ
 function paintZh(){ $('nmZh').classList.toggle('on', showZh()); $('nmFile').classList.toggle('on', !showZh()); }
 // 燈號：ok 綠＝完成、run 藍＝執行中、warn 黃＝有問題、stop 紅＝已停止、灰＝排隊中
 function state(m){
+  if (m.status==='done' && m.editing) return ['run', m.editing.chunks > 1 ? `重翻中 ${m.editing.done_chunks}/${m.editing.chunks}` : '重翻中'];
   if (m.status==='done') return m.missing_blocks ? ['warn', `完成 · ${m.missing_blocks} 段沒翻到`] : ['ok','完成'];
   if (m.status==='error') return ['warn','有問題'];
   if (m.status==='stopped') return ['stop','已停止'];
@@ -991,12 +1017,25 @@ function state(m){
   if (m.queue_pos!=null) return ['', m.queue_pos===1 ? '排隊中 · 下一篇' : `排隊中 · 前面 ${m.queue_pos} 篇`];
   return ['', '排隊中'];
 }
-async function loadHist(){
+// 同時有好幾個地方要更新清單時，只抓一次；抓的途中又有變化，抓完再補抓一次
+let histing = null, histAgain = false;
+function loadHist(){
+  if (histing) { histAgain = true; return histing; }
+  histing = doLoadHist().finally(() => { histing = null; if (histAgain) { histAgain = false; loadHist().catch(() => {}); } });
+  return histing;
+}
+async function doLoadHist(){
   const [items, folders] = await Promise.all([api('/api/jobs'), api('/api/folders')]);
+  // 不是正在看的那篇處理完了，跳一個提示
+  const before = Object.fromEntries(HIST.map(m => [m.id, m]));
+  const fin = items.filter(m => m.id !== current && before[m.id] && m.status !== before[m.id].status &&
+                                ['done','error'].includes(m.status) && before[m.id].queue_pos === 0);
+  const edited = items.filter(m => m.id !== current && before[m.id]?.editing && !m.editing);
   HIST = items; FOLDERS = folders.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
   renderHist(); renderFolderSel();
-  clearTimeout(histTimer);
-  if (HIST.some(m => m.queue_pos!=null)) histTimer = setTimeout(loadHist, 4000);
+  const msg = [...fin.map(m => `「${displayName(m)}」` + (m.status === 'done' ? '處理完成' : '處理時遇到問題')),
+               ...edited.map(m => `「${displayName(m)}」重翻段落完成`)];
+  if (msg.length) toast(msg.join('；'), 5000);
 }
 
 // ---- 資料夾
@@ -1046,7 +1085,7 @@ function renderHist(){
     html += paperLi(m, false);
   }
   $('hist').innerHTML = html || `<li class="empty">${q ? '找不到符合的論文' : '還沒有紀錄，從右邊加入第一篇吧'}</li>`;
-  const run = HIST.filter(m => m.queue_pos===0).length, wait = HIST.filter(m => m.queue_pos>0).length;
+  const run = HIST.filter(m => m.queue_pos===0 || m.editing).length, wait = HIST.filter(m => m.queue_pos>0).length;
   $('railN').textContent = HIST.length; $('railRun').classList.toggle('hide', !run);
   $('sideFoot').textContent = `共 ${HIST.length} 篇` + (FOLDERS.length ? ` · ${FOLDERS.length} 個分類資料夾` : '') + (run ? ` · 處理中 ${run}` : '') + (wait ? ` · 排隊 ${wait}` : '');
   paintSelBar();
@@ -1263,7 +1302,7 @@ async function folderSelChanged(){
   localStorage.setItem('uploadFolder', sel.value);
 }
 function showNew(){
-  current = null; clearTimeout(timer); SEL = new Set(); anchor = null;
+  current = null; clearTimeout(timer); SEL = new Set(); anchor = null; EDITING = false; STAGE = null;
   $('newView').classList.remove('hide'); $('jobView').classList.add('hide');
   toggleSide(false); renderHist(); $('main').scrollTop = 0;
 }
@@ -1282,12 +1321,26 @@ function steps(m, pct){
   let now = -1; all.forEach((x,i) => { if (pct >= x[2]) now = i; });
   return all.map((x,i) => `<li class="${i<now?'done':i===now?'now':''}"><span class="mk">${i<now?ic('check',11):''}</span>${x[1]}</li>`).join('');
 }
-async function refresh(){
+// 同時有好幾個地方要更新這篇時，只抓一次；抓的途中又有變化，抓完再補抓一次
+let refreshing = null, refreshAgain = false, RENDER_KEY = '', STAGE = null;
+function refresh(){
+  if (refreshing) { refreshAgain = true; return refreshing; }
+  refreshing = doRefresh().finally(() => { refreshing = null; if (refreshAgain) { refreshAgain = false; refresh(); } });
+  return refreshing;
+}
+async function doRefresh(){
   const id = current; let j;
-  try { j = await api('/api/jobs/' + id); } catch(e){ if (id === current) { toast('找不到這篇論文，可能已被刪除'); showNew(); loadHist(); } return; }
+  if (!id) return;
+  try { j = await api('/api/jobs/' + id); }
+  catch(e){
+    if (id !== current) return;
+    if (e.status === 404) { toast('找不到這篇論文，可能已被刪除'); showNew(); loadHist(); }
+    else { clearTimeout(timer); timer = setTimeout(refresh, 2000); }  // 暫時連不上：等一下再試，不要跳走
+    return;
+  }
   if (id !== current) return;
-  const m = j.meta;
-  const [c, l] = state({...m, queue_pos: j.queue_pos, stopping: j.stopping, progress: j.status && j.queue_pos===0 ? j.status.percent : null});
+  const m = j.meta, ed = j.edit && j.edit.state === 'running' ? j.edit : null;
+  const [c, l] = state({...m, editing: ed, queue_pos: j.queue_pos, stopping: j.stopping, progress: j.status && j.queue_pos===0 ? j.status.percent : null});
   $('jBadge').className = 'badge ' + c; $('jBadge').innerHTML = `<i class="dot ${c}"></i>${l}`;
   $('jTitle').textContent = displayName(m);
   const fo = FOLDERS.find(f => f.id === m.folder); $('jFolderN').textContent = fo ? fo.name : '未分類';
@@ -1313,6 +1366,7 @@ async function refresh(){
   const active = m.status==='running' || m.status==='queued';
   const bad = m.status==='error' || m.status==='stopped';
   $('progress').classList.toggle('hide', !active);
+  if (m.status !== 'done') { RENDER_KEY = ''; $('editBar').classList.add('hide'); }
   $('jErr').classList.toggle('hide', !bad);
   $('jErr').className = 'card ' + (m.status==='stopped' ? 'stop-card' : 'warn-card') + (bad ? '' : ' hide');
   $('result').classList.toggle('hide', m.status!=='done');
@@ -1321,28 +1375,126 @@ async function refresh(){
   if (m.status==='queued' && j.queue_pos) {
     $('pStage').textContent = `排隊中，前面還有 ${j.queue_pos} 篇`; $('pPct').textContent = ''; $('pBar').style.width = '0%';
     $('pSteps').innerHTML = steps(m, -1); $('pNote').textContent = '輪到時會自動開始，可以先去做別的事。';
-    $('pStopT').textContent = '取消排隊'; $('pStop').disabled = false;
-    clearTimeout(timer); timer = setTimeout(refresh, 3000); return;
+    $('pStopT').textContent = '取消排隊'; $('pStop').disabled = false; $('pBar').parentNode.classList.remove('indet');
+    STAGE = null; clearTimeout(timer); timer = setTimeout(refresh, 6000); return;
   }
   $('pStopT').textContent = j.stopping ? '停止中…' : '停止'; $('pStop').disabled = !!j.stopping;
   if (active) {
     const s = j.status || {stage:'準備中', percent:0};
     $('pStage').textContent = s.stage; $('pPct').textContent = s.percent + '%'; $('pBar').style.width = s.percent + '%';
     $('pSteps').innerHTML = steps(m, s.percent);
-    // 同一步驟停太久時，告訴使用者工具還在等 AI 回應，不是當掉
-    const w = s.waited || 0, mins = Math.floor(w / 60);
-    const waitTxt = w >= 90 ? `這一步已經等了 ${mins} 分 ${w % 60} 秒。` + (w >= 240 ? 'AI 回應比平常慢（可能那個模型目前使用的人太多），連續兩次各等 5 分鐘都沒回應，會自動改用其他模型繼續。' : '長篇論文的這一步比較久，工具還在等 AI 回應。') : '';
-    $('pNote').textContent = (s.note ? '⚠ ' + s.note + ' ' : '') + (waitTxt || (s.note ? '' : '可以先去做別的事，完成後這頁會自動更新。'));
+    // 剛開始、或還沒有百分比時，進度條來回跑，表示工具正在動
+    $('pBar').parentNode.classList.toggle('indet', !s.percent || s.percent <= 1);
+    // 每秒更新「這一步已進行多久」（paintWait），讓使用者知道工具還在跑、不是當掉
+    STAGE = {t0: Date.now() - (s.waited || 0) * 1000, note: s.note || ''};
+    paintWait();
     if (s.error) { $('jErrMsg').textContent = s.error; errTip(m); $('jErr').classList.remove('hide'); }
-    clearTimeout(timer);
-    if (!s.done) timer = setTimeout(refresh, 1500);
-    else timer = setTimeout(() => { loadHist(); refresh(); }, 300);
+    // 進度主要靠 pulse() 通知；這裡只是保險，萬一漏掉通知也會定時再抓
+    clearTimeout(timer); timer = setTimeout(refresh, s.done ? 300 : 5000);
     return;
   }
-  if (m.status==='error') { $('jErrMsg').textContent = '處理時遇到問題：' + (m.error || '未知錯誤'); errTip(m); loadHist(); return; }
-  if (m.status==='stopped') { $('jErrMsg').textContent = '已停止：這篇論文在處理途中被停止（或工具被關掉）。按「重新處理」會從頭開始。'; $('jErrTip').textContent = ''; loadHist(); return; }
-  renderResult(id, j, m);
+  STAGE = null;
+  if (m.status==='error') { $('jErrMsg').textContent = '處理時遇到問題：' + (m.error || '未知錯誤'); errTip(m); return; }
+  if (m.status==='stopped') { $('jErrMsg').textContent = '已停止：這篇論文在處理途中被停止（或工具被關掉）。按「重新處理」會從頭開始。'; $('jErrTip').textContent = ''; return; }
+  // 結果有變（第一次打開、重翻後）才重畫閱讀區；只是狀態更新時不重畫，閱讀位置、分頁都不會跳
+  const key = [id, m.finished, m.edited, m.retranslated].join('|');
+  if (key !== RENDER_KEY) {
+    const same = RENDER_KEY.startsWith(id + '|'), sc = $('main').scrollTop;
+    renderResult(id, j, m); RENDER_KEY = key;
+    if (same) $('main').scrollTop = sc;
+  }
+  paintEdit(j.edit);
 }
+
+// ---- 主動更新：定時問工具程式「有沒有東西變了」，有變化才重新抓清單或這篇論文，不用自己按重新整理
+// 有工作在跑時每 1 秒問一次，沒事時每 3 秒
+let PULSE = null, pulseT = null, pulseFails = 0;
+function kick(){ clearTimeout(pulseT); pulseT = setTimeout(pulse, 60); }
+async function pulse(){
+  clearTimeout(pulseT);
+  let next = 3000;
+  try {
+    const r = await fetch('/api/pulse', {cache: 'no-store'});
+    if (!r.ok) throw new Error(r.status);
+    const p = await r.json();
+    if (!SERVER_OK) { SERVER_OK = true; paintBackendDot(); }
+    pulseFails = 0; $('connBar').classList.add('hide');
+    const restarted = PULSE && p.boot !== PULSE.boot;  // 工具重開過：整個重新抓
+    if (!PULSE || restarted || p.rev !== PULSE.rev) {
+      loadHist().catch(() => {});
+      if (current && (!PULSE || restarted || p.jobs[current] !== PULSE.jobs[current])) refresh();
+    }
+    PULSE = p;
+    if (p.busy || EDITING) next = 1000;
+  } catch(e){
+    pulseFails++; next = 2000;
+    if (pulseFails >= 2) { SERVER_OK = false; paintBackendDot(); $('connBar').classList.remove('hide'); }
+  }
+  pulseT = setTimeout(pulse, next);
+}
+addEventListener('focus', kick);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+
+// 「已進行多久」每秒更新一次
+const fmtDur = w => { const mi = Math.floor(w / 60), se = w % 60; return mi ? `${mi} 分 ${String(se).padStart(2, '0')} 秒` : `${se} 秒`; };
+function paintWait(){
+  if (STAGE && !$('progress').classList.contains('hide')) {
+    const w = Math.max(0, Math.round((Date.now() - STAGE.t0) / 1000));
+    // 同一步驟停太久時，告訴使用者工具還在等 AI 回應，不是當掉
+    const tail = w >= 240 ? 'AI 回應比平常慢（可能那個模型目前使用的人太多），連續兩次各等 5 分鐘都沒回應，會自動改用其他模型繼續。'
+      : w >= 90 ? '長篇論文的這一步比較久，工具還在等 AI 回應。' : '可以先去做別的事，完成後這頁會自動更新。';
+    $('pNote').textContent = (STAGE.note ? '⚠ ' + STAGE.note + ' ' : '') + `這一步已進行 ${fmtDur(w)}。` + tail;
+  }
+  if (EDITING && EDIT_T0) $('ebS').textContent = `已進行 ${fmtDur(Math.max(0, Math.round((Date.now() - EDIT_T0) / 1000)))}，可以繼續閱讀，完成後譯文會自動換上。`;
+}
+setInterval(paintWait, 1000);
+
+// ---- 重翻段落的進度（在背景翻譯，這裡顯示進度、完成後換上新譯文）
+let EDITING = false, EDIT_T0 = 0;
+const EDIT_WATCH = new Set(), EDIT_DONE = new Set(), EDIT_HIDDEN = new Set();
+function paintEdit(e){
+  const bar = $('editBar');
+  EDITING = !!(e && e.state === 'running');
+  $('rtMenuBtn').disabled = EDITING;
+  $('rtMenuBtn').title = EDITING ? '正在重翻段落，完成後才能再重翻' : '';
+  if (!e || EDIT_HIDDEN.has(e.token) || (e.state !== 'running' && !EDIT_WATCH.has(e.token))) { bar.classList.add('hide'); return; }
+  bar.classList.remove('hide');
+  const what = e.kind === 'missing' ? `沒翻到的 ${e.total} 段` : e.total === 1 ? '這一段' : `${e.total} 段`;
+  const running = e.state === 'running';
+  bar.className = 'card edit-bar' + (running ? '' : e.state === 'done' ? ' ok' : ' err');
+  $('ebSpin').classList.toggle('hide', !running); $('ebIc').classList.toggle('hide', running);
+  $('ebX').classList.toggle('hide', running); $('ebBarW').classList.toggle('hide', !running);
+  if (running) {
+    EDIT_WATCH.add(e.token);
+    const pct = e.chunks ? Math.round(100 * e.done_chunks / e.chunks) : 0;
+    $('ebT').textContent = e.stage && e.stage !== '翻譯中' ? `新譯文好了，正在${e.stage}…`
+      : `正在重新翻譯${what}` + (e.chunks > 1 ? `（${e.done_chunks}/${e.chunks} 批完成）` : '');
+    $('ebBarW').classList.toggle('indet', !e.done_chunks);
+    $('ebBar').style.width = pct + '%';
+    EDIT_T0 = Date.now() - (e.waited || 0) * 1000; paintWait();
+    (e.busy || []).forEach(i => $('blk-' + i)?.classList.add('busy'));
+    return;
+  }
+  document.querySelectorAll('.pair.busy, .cx.busy').forEach(el => el.classList.remove('busy'));
+  if (e.state === 'done') {
+    const r = e.result || {}, n = Object.keys(r.updated || {}).length, nf = (r.failed || []).length;
+    $('ebIc').innerHTML = ic('check', 13);
+    $('ebT').textContent = n ? `重新翻譯完成：${n} 段已換上新譯文` + (nf ? `，${nf} 段沒有翻出來` : '') : '這次沒有翻出新的內容，請再試一次';
+    $('ebS').textContent = [r.switched, r.warning, n ? '中文 PDF 和筆記也一起更新了。' : ''].filter(Boolean).join(' ');
+    if (!EDIT_DONE.has(e.token)) {
+      EDIT_DONE.add(e.token);
+      Object.keys(r.updated || {}).forEach(i => $('blk-' + i)?.classList.add('fresh'));
+      toast(n ? `已重新翻譯 ${n} 段` + (nf ? `，${nf} 段失敗` : '') : '這次沒有翻出新的內容，請再試一次');
+      if (!r.warning && !r.switched) setTimeout(() => { EDIT_HIDDEN.add(e.token); if (EDIT_DONE.has(e.token)) paintEdit(e); }, 8000);
+    }
+  } else {
+    $('ebIc').innerHTML = ic('x', 13);
+    $('ebT').textContent = '重新翻譯沒有完成';
+    $('ebS').textContent = e.error || '未知錯誤';
+    if (!EDIT_DONE.has(e.token)) { EDIT_DONE.add(e.token); toast(e.error || '重新翻譯沒有完成'); }
+  }
+}
+function dismissEdit(){ $('editBar').classList.add('hide'); EDIT_DONE.forEach(t => EDIT_HIDDEN.add(t)); }
 
 function renderResult(id, j, m){
   const r = j.result, f = j.files || {}, s = r.summary;
@@ -1533,6 +1685,7 @@ const RT_CHIPS = ['這段被切斷了，請和上下文一起理解', '翻得太
 let rtIds = [];
 function openRt(id){
   const b = BLOCKS[id]; if (!b) return;
+  if (EDITING) return toast('這篇正在重翻其他段落，完成後再試');
   rtIds = [id];
   $('rtTitle').textContent = b.zh ? '重新翻譯這一段' : '翻譯這一段';
   $('rtSrc').textContent = b.text;
@@ -1541,40 +1694,29 @@ function openRt(id){
   $('rtNote').value = '';
   $('rtChips').innerHTML = RT_CHIPS.map(t => `<button type="button" onclick="addNote(this.textContent)">${esc(t)}</button>`).join('');
   const model = ((S.models||[]).find(x => x.id === S.model) || {}).name || '';
-  $('rtHint').textContent = `會用目前設定的模型（${model.replace(/（.*$/, '')}）重翻，大約 10 到 40 秒，完成後中文 PDF 和筆記也會一起更新。`;
+  $('rtHint').textContent = `會用目前設定的模型（${model.replace(/（.*$/, '')}）重翻，大約 10 到 40 秒。送出後可以繼續閱讀，完成後譯文、中文 PDF 和筆記會自動更新。`;
   $('rtMsg').textContent = '';
   $('rtGo').disabled = false;
   $('rtDlg').showModal();
 }
 function addNote(t){ const n = $('rtNote'); n.value = n.value ? n.value.replace(/[，。\s]*$/, '') + '；' + t : t; n.focus(); }
+// 送出後馬上顯示進度列，實際翻譯在背景進行；完成時 paintEdit() 會換上新譯文
+function startEdit(j, kind, ids){
+  EDIT_WATCH.add(j.token);
+  paintEdit({token: j.token, state: 'running', kind, total: j.total, chunks: j.chunks, done_chunks: 0, stage: '翻譯中', waited: 0, busy: ids || []});
+  kick(); loadHist().catch(() => {});
+}
 async function doRetranslate(){
   const ids = rtIds.slice(), note = $('rtNote').value.trim(), jid = current;
-  $('rtGo').disabled = true; $('rtMsg').className = 'muted'; $('rtMsg').innerHTML = '<span class="spin"></span> 翻譯中…';
-  ids.forEach(i => $('blk-' + i)?.classList.add('busy'));
+  $('rtGo').disabled = true; $('rtMsg').className = 'muted'; $('rtMsg').innerHTML = '<span class="spin"></span> 送出中…';
   try {
     const j = await api(`/api/jobs/${jid}/retranslate_blocks`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ids, note})});
     $('rtDlg').close();
-    afterRetranslate(jid, j);
+    if (jid === current) startEdit(j, 'blocks', ids);
+    toast('已開始重新翻譯，完成後會自動換上新譯文');
   } catch(e){
     $('rtMsg').className = 'err'; $('rtMsg').textContent = e.message; $('rtGo').disabled = false;
   }
-  ids.forEach(i => $('blk-' + i)?.classList.remove('busy'));
-}
-function afterRetranslate(jid, j){
-  if (jid !== current) { toast('重新翻譯完成'); return; }
-  const n = Object.keys(j.updated || {}).length;
-  for (const [i, zh] of Object.entries(j.updated || {})) {
-    if (BLOCKS[i]) { BLOCKS[i].zh = zh; BLOCKS[i].translate = true; }
-    const el = $('blk-' + i);
-    if (el) { el.outerHTML = blockHtml(BLOCKS[i]); const nel = $('blk-' + i); nel.classList.add('fresh'); }
-  }
-  if (j.warning) toast(j.warning);
-  if (j.switched) toast(j.switched);
-  else toast(n ? `已重新翻譯 ${n} 段` + (j.failed && j.failed.length ? `，${j.failed.length} 段失敗` : '') + '，PDF 已更新' : '這次沒有翻出新的內容，請再試一次');
-  // 重新載入一次結果，讓 PDF、筆記、狀態燈號都是最新的（閱讀位置不會跳）
-  const sc = $('main').scrollTop, ids = Object.keys(j.updated || {});
-  refresh().then(() => { $('main').scrollTop = sc; ids.forEach(i => $('blk-' + i)?.classList.add('fresh')); });
-  loadHist();
 }
 function hintBlock(){
   $('rtMenu').classList.remove('open');
@@ -1584,12 +1726,13 @@ function hintBlock(){
 async function retranslateMissing(){
   $('rtMenu').classList.remove('open');
   const jid = current;
-  toast('正在翻譯沒翻到的段落，請稍候…');
-  document.querySelectorAll('.pair.missing, .cx.missing').forEach(el => el.classList.add('busy'));
+  const ids = [...document.querySelectorAll('.pair.missing, .cx.missing')].map(el => el.id.replace(/^blk-/, ''));
+  ids.forEach(i => $('blk-' + i)?.classList.add('busy'));
   try {
     const j = await api(`/api/jobs/${jid}/retranslate_blocks`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({missing: true})});
-    afterRetranslate(jid, j);
-  } catch(e){ toast(e.message); document.querySelectorAll('.pair.missing, .cx.missing').forEach(el => el.classList.remove('busy')); }
+    if (jid === current) startEdit(j, 'missing', ids);
+    toast(`已開始翻譯沒翻到的 ${j.total} 段，可以繼續閱讀，完成後會自動更新`);
+  } catch(e){ toast(e.message); ids.forEach(i => $('blk-' + i)?.classList.remove('busy')); }
 }
 async function retranslate(){
   $('rtMenu').classList.remove('open');
@@ -1597,14 +1740,14 @@ async function retranslate(){
   const ok = await confirmBox('整篇重新翻譯？',
     `• 用最新版的程式重新分析版面，再整篇重新翻譯\n• 使用目前設定的模型：${model}\n• 會再用掉一次完整翻譯的額度\n• 完成後取代原本的結果（包含你重翻過的段落）\n\n只有幾段翻得不好的話，用「重翻某幾段」比較省。`, '整篇重翻', false);
   if (!ok) return;
-  try { await api('/api/jobs/' + current + '/retry', {method:'POST'}); await loadHist(); refresh(); } catch(e){ toast(e.message); }
+  try { await api('/api/jobs/' + current + '/retry', {method:'POST'}); toast('已開始整篇重新翻譯，進度會顯示在這頁'); kick(); await loadHist(); refresh(); } catch(e){ toast(e.message); }
 }
 async function stopJob(){
   const queued = $('pStopT').textContent === '取消排隊';
   const ok = await confirmBox(queued ? '取消排隊？' : '停止處理這篇？',
     queued ? '這篇會移出佇列，之後可以按「重新處理」再排回去。' : '會等目前這一小段翻完再停下來，避免浪費已經用掉的額度。', queued ? '取消排隊' : '停止');
   if (!ok) return;
-  try { await api('/api/jobs/' + current + '/stop', {method:'POST'}); await loadHist(); refresh(); } catch(e){ toast(e.message); }
+  try { await api('/api/jobs/' + current + '/stop', {method:'POST'}); kick(); await loadHist(); refresh(); } catch(e){ toast(e.message); }
 }
 function filterGloss(q){
   q = q.trim().toLowerCase(); let n = 0;
@@ -1644,7 +1787,11 @@ async function delJob(isCancel){
   try { await api('/api/jobs/' + current, {method:'DELETE'}); toast(isCancel ? '已取消排隊' : '已刪除'); showNew(); loadHist(); }
   catch(e){ toast(e.message); }
 }
-async function retryJob(cur){ try { await api('/api/jobs/' + current + '/retry', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({current: !!cur})}); await loadHist(); refresh(); } catch(e){ toast(e.message); } }
+async function retryJob(cur){
+  try { await api('/api/jobs/' + current + '/retry', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({current: !!cur})});
+        toast('已重新開始處理，進度會顯示在這頁'); kick(); await loadHist(); refresh(); }
+  catch(e){ toast(e.message); }
+}
 // 翻譯出錯時：提醒可以換個模型（或翻譯方式）再做一次
 function errTip(m){
   const o = (m && m.options) || {}, used = (BACKEND_SHORT[o.backend] || '') + (o.model ? '・' + o.model : '');
@@ -1655,6 +1802,7 @@ function errTip(m){
 paintIcons(); paintZh(); syncOpts(); updateGo(); applyFont();
 loadSettings().catch(e => toast('讀取設定失敗：' + e.message));
 loadHist().catch(e => toast('讀取清單失敗：' + e.message));
+pulse();
 
 // 告訴本機程式「這個視窗還開著」；所有視窗都關掉後，程式會自動結束
 (() => {
@@ -1666,7 +1814,7 @@ loadHist().catch(e => toast('讀取清單失敗：' + e.message));
   addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', JSON.stringify({id})));
   // 還有論文在處理時，關掉視窗會中斷工作：先讓瀏覽器問一下，避免誤關
   addEventListener('beforeunload', e => {
-    if (HIST.some(x => x.status === 'running' || x.status === 'queued')) { e.preventDefault(); e.returnValue = ''; }
+    if (HIST.some(x => x.status === 'running' || x.status === 'queued' || x.editing)) { e.preventDefault(); e.returnValue = ''; }
   });
 })();
 </script>
